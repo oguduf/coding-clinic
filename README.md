@@ -1,126 +1,157 @@
-# Multi-Architecture Container Security Pipeline
+﻿# Code Clinic Problem 15: Kubernetes NetworkPolicy Generator
 
-Code Clinic Lab 6 implements a reusable GitHub Actions supply-chain pattern for building Linux AMD64 and ARM64 images, scanning each platform image, enforcing a HIGH/CRITICAL gate, and publishing and signing by immutable digest only behind protected-branch and environment controls.
+## Project overview
 
-## Original assignment
+This Python tool converts a small YAML network-intent document into deterministic Kubernetes `NetworkPolicy` resources. It generates one policy per service selector, pairs each allowed connection with source egress and destination ingress permissions, and optionally permits DNS to explicitly selected DNS pods.
 
-> Create a GitHub Actions workflow (or GitLab CI) that builds a multi-arch Docker image, scans it with Trivy, signs it with Cosign, and pushes to ECR/ACR/GCR only on protected branches.
+**Code-only lab:** generation, linting, schema validation, and tests are local/offline operations. No Kubernetes resources or cloud infrastructure have been deployed or changed.
 
-## Problem and architecture
+## Original problem statement
 
-Organizations running x86_64 and ARM64 workloads across AWS, Azure, and Google Cloud need consistent image controls without long-lived cloud keys. Pull request validation has read-only repository permissions and no cloud identity. A separately gated workflow builds each platform image and scans it before the reusable publication workflow can obtain OIDC credentials.
+> Write a Go or Python tool that generates NetworkPolicy YAML from a simple YAML intent file describing allowed ingress/egress between services.
+
+The implementation uses Python, PyYAML, pytest, Ruff, and jsonschema. CI validates generated resources against the committed offline schema for the exact NetworkPolicy subset this tool emits; it does not contact a cluster.
+
+## Enterprise problem
+
+Hand-maintained policies are easy to duplicate inconsistently. This generator lets teams state intended service-to-service flows once and produces narrow, reviewable policies. Every generated policy selects only the declared pods and includes both policy directions, enabling default-deny behavior for selected pods while explicitly allowing only declared traffic and optional DNS.
+
+## Architecture
 
 ```mermaid
-flowchart TD
-  PR[Pull request or main push] --> CI[Offline validation CI]
-  CI --> TEST[pytest, Bats, actionlint, ShellCheck, Hadolint]
-  DISPATCH[Manual candidate scan, explicit confirmation] --> AMD[Build linux/amd64 local image]
-  DISPATCH --> ARM[Build linux/arm64 local image with QEMU]
-  AMD --> TV1[Trivy OS and application vulnerability scan]
-  ARM --> TV2[Trivy OS and application vulnerability scan]
-  TV1 --> GATE[Both reports required, HIGH/CRITICAL fail]
-  TV2 --> GATE
-  GATE -. fixture tests only in this repository .-> OFFLINE[No live registry in Code Clinic CI]
-  PUSH[Protected branch push] --> AUTH{Publishing enabled + ref_protected + production Environment}
-  AUTH -->|authorized| SCAN[Per-platform build and Trivy gate]
-  SCAN --> OIDC[Short-lived provider OIDC]
-  OIDC --> REG{AWS / Azure / Google}
-  REG --> INDEX[Publish multi-platform OCI index]
-  INDEX --> DIGEST[Capture immutable digest]
-  DIGEST --> SIGN[Cosign keyless sign]
-  SIGN --> VERIFY[Verify identity and OIDC issuer]
-  AUTH -. disabled by default .-> OFFLINE
+flowchart LR
+  I[Intent YAML] --> V[Safe YAML load and validation]
+  V --> G[Deterministic policy generator]
+  G --> Y[NetworkPolicy YAML]
+  Y --> S[Offline Kubernetes schema validation]
+  Y --> T[Tests, lint, and review]
 ```
 
-The lower production path is a workflow definition only. Repository CI never authenticates to a cloud, builds/pushes a release image, or signs a registry artifact. The candidate scanner is a manual, explicitly confirmed workflow that downloads Trivy's vulnerability database; ordinary validation CI uses offline fixtures.
+## Repository layout
 
-## Technology
+```text
+.
+├── .github/workflows/ci.yml
+├── README.md
+└── kubernetes-networkpolicy-generator/
+    ├── generator.py
+    ├── requirements.txt
+    ├── examples/intent.yaml
+    ├── examples/generated-networkpolicies.yaml
+    └── tests/test_generator.py
+```
 
-- GitHub Actions, Buildx, and QEMU build separate `linux/amd64` and `linux/arm64` local candidates.
-- Trivy scans the platform-specific local image for OS and application package vulnerabilities; HIGH and CRITICAL fail the gate.
-- Cosign keyless signing uses GitHub OIDC and signs `image@sha256:...`; verification pins both certificate identity and issuer.
-- AWS ECR uses GitHub OIDC with `configure-aws-credentials` and ECR login. Azure ACR uses `azure/login` federation. Google Artifact Registry uses Workload Identity Federation. Google Artifact Registry is the current service; legacy GCR is a distinct older registry.
-- ShellCheck, shfmt, Hadolint, actionlint, pytest, and Bats validate the project.
+There is one README at the repository root and one repository-level workflow.
 
-## Repository map
+## Prerequisites and installation
 
-`app/` contains the small HTTP demonstration service. `Dockerfile` creates a minimal non-root runtime image and OCI metadata labels. `scripts/` contains the Trivy evaluator, digest/reference validation, Cosign verification, and config validation. `config/` has disabled-by-default examples. `.github/workflows/` contains offline validation, a candidate scanner, protected publication entrypoint, and reusable publisher. `tests/fixtures/` contains synthetic reports; `docs/` describes threat controls and cloud setup.
+- Python 3.11 or later
+- pip
 
-## Prerequisites
-
-For local tests: Python 3.12+, Bash, pytest, PyYAML, and optionally Bats, ShellCheck, shfmt, Hadolint, and actionlint. Docker and cloud credentials are not needed for offline tests. A candidate scan requires Docker, QEMU/Buildx, network access to Trivy's vulnerability database, and a protected branch; it still does not publish an image.
-
-## Local validation
+From the repository root:
 
 ```bash
-python -m venv .venv
-source .venv/bin/activate
-python -m pip install -e '.[test]'
-python -m pytest -q
-python scripts/validate_config.py config/pipeline.example.yaml
-bats tests/*.bats
-shellcheck scripts/*.sh
-shfmt -d scripts/*.sh
-actionlint
-hadolint Dockerfile
+python -m pip install -r kubernetes-networkpolicy-generator/requirements.txt
 ```
 
-To evaluate fixtures directly:
+## Intent format
+
+The sample intent is in `kubernetes-networkpolicy-generator/examples/intent.yaml`:
+
+```yaml
+namespace: production
+services:
+  frontend:
+    labels: {app: frontend}
+  backend:
+    labels: {app: backend}
+  database:
+    labels: {app: database}
+connections:
+  - from: frontend
+    to: backend
+    port: 8080
+    protocol: TCP
+dns:
+  enabled: true
+  namespace: kube-system
+  labels: {k8s-app: kube-dns}
+```
+
+Each service name represents a group of Pods selected by its labels; it does not have to be the name of a Kubernetes Service resource. Service selectors must be distinct and non-overlapping. The tool rejects selectors that could match the same Pod, invalid label syntax, unknown service references, invalid ports/protocols, malformed DNS configuration, and invalid YAML. Duplicate identical connections are collapsed.
+
+## Generation behavior
+
+For each `from: source` to `to: destination` connection, the source policy receives an egress rule targeting the destination Pod selector, and the destination policy receives an ingress rule whose source is the source Pod selector. Connections with the same peer are grouped by port. No undeclared service-to-service path is generated.
+
+Each policy declares both `Ingress` and `Egress`. An empty direction is emitted as `[]`, which denies that direction for selected Pods unless another applicable NetworkPolicy allows traffic. NetworkPolicies are additive: another policy can grant access beyond the rules generated here. The tool does not create a namespace-wide policy affecting unrelated Pods.
+
+When DNS is enabled, each selected service gets TCP and UDP port 53 egress to a peer combining the configured DNS namespace selector (`kubernetes.io/metadata.name`) and DNS Pod labels. Both selectors must match. Cluster DNS labels vary; NodeLocal DNSCache or other DNS designs can require different rules.
+
+## Generate policies
+
+Generate the committed example file:
 
 ```bash
-bash scripts/evaluate-trivy.sh \
-  --amd64 tests/fixtures/trivy-clean-amd64.json \
-  --arm64 tests/fixtures/trivy-clean-arm64.json \
-  --summary /tmp/security-summary.json
+python kubernetes-networkpolicy-generator/generator.py \
+  --input kubernetes-networkpolicy-generator/examples/intent.yaml \
+  --output kubernetes-networkpolicy-generator/examples/generated-networkpolicies.yaml
 ```
 
-The script exits `0` only when both valid scan reports pass, `1` for missing, malformed, or violating reports, and `2` for invalid invocation or policy. It emits a JSON summary. The evaluator counts severities across Trivy result entries and treats absent/malformed architecture reports as failure.
+Omit `--output` to write YAML to stdout:
 
-## Build and scan design
+```bash
+python kubernetes-networkpolicy-generator/generator.py \
+  --input kubernetes-networkpolicy-generator/examples/intent.yaml
+```
 
-Buildx emits each platform as a local single-platform image, separately tagged with the source SHA and architecture. QEMU enables ARM64 emulation on an AMD64 hosted runner. Trivy scans that architecture-specific image; the workflow does not claim that scanning one OCI index or runner-native image covers both architectures. The reusable publishing flow rebuilds the OCI multi-platform index from the same commit after the scan gate. Because base image tags and build tooling can change between jobs, this does not prove the published bytes exactly match the scanned candidates. Pin all base images by digest and promote a previously scanned artifact by digest when exact artifact identity is required. A staging registry can provide that stronger design, but is intentionally not used here.
+Input is fully loaded and validated before output is replaced. File output uses an atomic replace; it never appends duplicate documents. Errors go to stderr and return exit code 1. Success returns 0. The generator never invokes `kubectl`.
 
-Trivy version is set in the candidate scanner image reference. Database update occurs only in that explicitly invoked scanner workflow. Keep the vulnerability DB fresh for operational scans; record the timestamp and DB metadata with scan results. The exception ledger example is not automatically applied to scans: translate only approved exceptions into Trivy ignore-file syntax as a reviewed change, with owner, rationale, tracking issue, and expiration. No ignore rule is active by default.
+The generated example allows frontend to backend on TCP 8080, backend to database on TCP 5432, and the configured DNS flows. It does not allow frontend-to-database traffic. External access to frontend is intentionally not included and requires a separately reviewed explicit ingress rule.
 
-## Signing and verification
+## Validation and tests
 
-After publishing, the reusable workflow reads Buildx's immutable digest output and signs `REGISTRY/REPOSITORY/IMAGE@sha256:DIGEST` with keyless Cosign. It then verifies the signature with the configured certificate identity and `https://token.actions.githubusercontent.com` issuer. Registry support for Cosign OCI signature artifacts must be checked for the chosen provider. The offline fixtures test input validation and gate behavior; they do not simulate a live signature or registry.
+From the repository root:
 
-## Cloud configuration
+```bash
+python -m pip install -r kubernetes-networkpolicy-generator/requirements.txt
+python -m ruff check kubernetes-networkpolicy-generator
+python -m pytest -v kubernetes-networkpolicy-generator/tests
+python kubernetes-networkpolicy-generator/generator.py \
+  --input kubernetes-networkpolicy-generator/examples/intent.yaml \
+  --output /tmp/generated-networkpolicies.yaml
+python -m pytest -v kubernetes-networkpolicy-generator/tests
+diff -u kubernetes-networkpolicy-generator/examples/generated-networkpolicies.yaml /tmp/generated-networkpolicies.yaml
+```
 
-All registries and publishing are disabled by default. The example account, tenant, subscription, registry, and project values are synthetic or reserved documentation placeholders. An authorized administrator must create cloud-side federated trust and configure GitHub repository variables and the `production-publish` Environment outside this project. Do not add static access keys.
+The repository includes a compact JSON Schema for the fields emitted by this generator, and pytest validates generated YAML against it offline. This focused schema covers the generated subset, not the complete upstream Kubernetes API schema; it does not prove that a cluster's CNI enforces policies or that selectors match deployed Pods.
 
-- **AWS ECR:** configure `AWS_PUBLISH_ROLE_ARN`, `AWS_REGION`, `REGISTRY_HOST`, and `REGISTRY_REPOSITORY`; scope the role to only the intended ECR repository. Required push permissions include authorization token and image layer/manifest upload operations.
-- **Azure ACR:** configure `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`, `AZURE_REGISTRY_NAME`, and registry host/repository variables. Federated credential subject must match this repository and protected Environment; grant only the registry push role.
-- **Google Artifact Registry:** configure `GCP_WORKLOAD_IDENTITY_PROVIDER`, `GCP_PUBLISHER_SERVICE_ACCOUNT`, `GAR_HOST`, registry host/repository variables. Restrict the pool provider condition to this repository, protected ref, and Environment; grant Artifact Registry Writer only on the required repository.
+Tests cover policy count and namespace, selectors, paired ingress/egress flows, absence of frontend-to-database permission, default deny, DNS restrictions, invalid input, duplicate connections, deterministic output, and YAML round-tripping.
 
-Provider authentication actions in the example must be maintained at reviewed immutable commit SHAs. Cloud organization policies and federated trust policies remain the final identity boundary.
+## CI
 
-## Protected branch and publication safety
+The single `.github/workflows/ci.yml` workflow runs on pull requests and pushes to `main`. It uses read-only `contents: read`, installs pinned dependencies, runs Ruff and pytest, generates output to a temporary file, validates it against the committed offline JSON Schema, and compares it with the committed generated example. It does not use cluster credentials, cloud credentials, or deployment commands.
 
-The publication entrypoint requires an authorized push or separately confirmed dispatch, `github.ref_protected`, an explicit `PUBLISHING_ENABLED=true` repository variable, and the `production-publish` Environment. A branch called `main` is not automatically protected. Administrators must configure branch protection/rulesets, Environment branch restrictions and required reviewers, and cloud OIDC trust constraints. Pull requests and forks do not receive `id-token: write`; only the publishing reusable job has it. Manual dispatch alone is insufficient.
+## Security considerations
 
-Validation CI has only `contents: read`. No `pull_request_target` is used. Action references are pinned to full commit SHAs. Workflows use timeouts and concurrency controls. Do not share untrusted caches or artifacts with publishing jobs; isolate trusted publishing runners and review workflow changes as privileged code.
+- The generator uses `yaml.safe_load()` and validates the entire intent before writing output.
+- Network access is least-privilege: only declared ports, protocols, and Pod selectors are permitted; optional DNS is constrained by both namespace and Pod selectors.
+- Restrict who can change intent files and generated policies. Review diffs before applying anything in a real cluster.
+- Kubernetes NetworkPolicy enforcement requires a compatible CNI. Pod selectors must match actual Pod labels.
+- Policies are additive, do not provide application-layer authorization, and do not encrypt traffic.
+- Incorrect policies can interrupt service connectivity. Test intended flows and rollback procedures before production adoption.
+- The sample omits external ingress, cluster-wide rules, named ports, IP blocks, and cross-namespace application traffic by design.
+- No credentials are embedded in the sample.
 
-## Repeatability and release safety
+## Idempotency and limitations
 
-Container publication is not Terraform-style reconciliation. A commit-SHA tag aids traceability, while the digest is the artifact identity. Re-running may rebuild different bytes if base images, package indexes, timestamps, or builder versions changed. Configure registry tag immutability, treat digest signing as repeatable for the same digest, and make duplicate signatures safe to verify. Limit concurrent publication per repository/ref. Promote images across environments by digest rather than rebuilding by mutable tag. Do not claim bit-for-bit reproducibility without verifying every input.
+Identical validated input produces the same policy order, names, peer ordering, and YAML. Re-running generation replaces the specified output file atomically; it does not create Kubernetes resources. No timestamps or random identifiers are added.
 
-## CI checks
+This is a small single-namespace generator. It cannot discover actual workloads or CNI behavior. DNS labels differ between clusters, and a policy rendering successfully does not guarantee runtime connectivity. Generated manifests must be reviewed against workload labels, cluster DNS, CNI support, and application requirements.
 
-`.github/workflows/ci-validation.yml` runs on PRs and main pushes. It has no cloud login, OIDC permission, image push, or signing. It validates application/config behavior, security and workflow contracts, shell scripts, Dockerfile conventions, and workflow syntax. The manual candidate scanner is separate and requires an explicit boolean confirmation on a protected ref.
+## Future improvements
 
-## Troubleshooting
+Potential extensions include a broader intent schema, named ports, explicit external CIDR rules, richer policy grouping, schema-version selection, and integration tests against representative CNI environments. These are outside this lab's scope.
 
-- **Buildx/QEMU errors:** inspect the selected runner architecture and setup-QEMU logs; test each platform separately.
-- **ARM64 failures:** ensure the build does not assume an x86-only binary and that native dependencies support aarch64.
-- **Trivy findings or unavailable DB:** confirm scanner version, database freshness, architecture-specific tag, and report path. Missing reports fail closed.
-- **Cosign verify failure:** confirm the image digest, registry signature artifact support, expected GitHub workflow identity, and OIDC issuer.
-- **OIDC denied:** check cloud federated subject/issuer/audience conditions, protected ref, repository variables, and Environment approval.
-- **Registry push denied:** verify least-privilege repository-scoped permissions and correct hostname/repository values.
-- **Publication skipped:** verify branch protection status, `PUBLISHING_ENABLED`, provider configuration, event type, and Environment restrictions.
-- **Unsupported registry:** only `aws`, `azure`, and `gcp` are accepted by the protected publication gate.
 
-## Limitations and future work
 
-This lab does not authenticate to AWS, Azure, or Google Cloud; create cloud resources; push images; create live registry signatures; or modify GitHub settings. It has not verified live cloud authentication or signing. Publishing is disabled by default and must remain disabled in a Code Clinic checkout. Offline tests do not prove end-to-end cloud behavior. For stronger supply-chain evidence, add SBOM generation, SLSA provenance with a verified builder, in-toto attestations, admission policy, and digest-based promotion. A provenance file alone does not make a build SLSA compliant.
