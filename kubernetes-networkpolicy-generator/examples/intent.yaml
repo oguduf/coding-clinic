@@ -1,0 +1,28 @@
+﻿namespace: production
+
+services:
+  frontend:
+    labels:
+      app: frontend
+  backend:
+    labels:
+      app: backend
+  database:
+    labels:
+      app: database
+
+connections:
+  - from: frontend
+    to: backend
+    port: 8080
+    protocol: TCP
+  - from: backend
+    to: database
+    port: 5432
+    protocol: TCP
+
+dns:
+  enabled: true
+  namespace: kube-system
+  labels:
+    k8s-app: kube-dns

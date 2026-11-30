@@ -1,0 +1,43 @@
+﻿{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "ListAttachedPoliciesForIAMUsers",
+      "Effect": "Allow",
+      "Action": "iam:ListAttachedUserPolicies",
+      "Resource": "arn:aws:iam::123456789012:user/*"
+    },
+    {
+      "Sid": "AttachOnlyTheConfiguredMFAEnforcementPolicy",
+      "Effect": "Allow",
+      "Action": "iam:AttachUserPolicy",
+      "Resource": "arn:aws:iam::123456789012:user/*",
+      "Condition": {
+        "StringEquals": {
+          "iam:PolicyARN": "arn:aws:iam::123456789012:policy/EnforceMFA"
+        }
+      }
+    },
+    {
+      "Sid": "PublishOnlyToTheSecurityTopic",
+      "Effect": "Allow",
+      "Action": "sns:Publish",
+      "Resource": "arn:aws:sns:us-east-1:123456789012:iam-security-alerts"
+    },
+    {
+      "Sid": "CreateOnlyTheFunctionLogGroup",
+      "Effect": "Allow",
+      "Action": "logs:CreateLogGroup",
+      "Resource": "*"
+    },
+    {
+      "Sid": "WriteOnlyToTheFunctionLogGroup",
+      "Effect": "Allow",
+      "Action": [
+        "logs:CreateLogStream",
+        "logs:PutLogEvents"
+      ],
+      "Resource": "arn:aws:logs:us-east-1:123456789012:log-group:/aws/lambda/iam-mfa-enforcement:*"
+    }
+  ]
+}

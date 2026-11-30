@@ -1,0 +1,5 @@
+﻿{
+  "MFA_POLICY_ARN": "arn:aws:iam::123456789012:policy/EnforceMFA",
+  "SNS_TOPIC_ARN": "arn:aws:sns:us-east-1:123456789012:iam-security-alerts",
+  "DRY_RUN": "true"
+}
