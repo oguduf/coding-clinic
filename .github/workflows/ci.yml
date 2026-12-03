@@ -9,12 +9,15 @@ permissions:
   contents: read
 
 jobs:
-  ssh-key-rotation-validation:
-    name: SSH key rotation offline validation
+  s3-compliance-validation:
+    name: S3 compliance offline validation
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: ansible-ssh-key-rotation
+        working-directory: terraform-aws-s3-compliance
+    env:
+      AWS_EC2_METADATA_DISABLED: "true"
+      AWS_DEFAULT_REGION: us-east-1
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
@@ -22,15 +25,21 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Install pinned Python dependencies
+      - name: Install Python dependencies
         run: python -m pip install -r requirements.txt
-      - name: Install pinned Ansible collection
-        run: ansible-galaxy collection install -r requirements.yml
-      - name: Lint YAML
-        run: yamllint -c .yamllint . ../.github/workflows/ci.yml
-      - name: Lint Ansible
-        run: ansible-lint
-      - name: Check playbook syntax only
-        run: ansible-playbook -i inventory/hosts.yml rotate-ssh.yml --syntax-check
-      - name: Run offline unit tests
-        run: python -m unittest discover -s tests -v
+      - name: Run Ruff
+        run: python -m ruff check .
+      - name: Run mocked tests
+        run: python -m pytest tests -v
+      - name: Validate JSON examples
+        run: python -c "import json,pathlib; [json.loads(p.read_text()) for p in pathlib.Path('examples').glob('*.json')]"
+      - name: Set up Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.10.5
+      - name: Check Terraform formatting
+        run: terraform -chdir=terraform fmt -check -recursive
+      - name: Initialize without backend
+        run: terraform -chdir=terraform init -backend=false -input=false
+      - name: Validate Terraform
+        run: terraform -chdir=terraform validate
