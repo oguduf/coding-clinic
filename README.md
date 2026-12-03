@@ -1,6 +1,6 @@
 # Coding Clinic
 
-A portfolio of **14 independent, code-only cloud and DevOps labs**. The main branch is the catalog; each implementation and its detailed README are on the corresponding `problem-N` branch.
+A portfolio of **20 independent, code-only cloud and DevOps labs**. The main branch is the catalog; each implementation and its detailed README are on the corresponding `problem-N` branch.
 
 The labs cover reusable infrastructure, automation, security, CI/CD, Kubernetes, and platform engineering. They are designed for local validation, mocked tests, and review. **No cloud or Kubernetes resources are provisioned by these labs.** Check each problem README for its prerequisites, validation steps, and any explicitly gated live-use options.
 
@@ -22,6 +22,12 @@ The labs cover reusable infrastructure, automation, security, CI/CD, Kubernetes,
 | [problem-12](https://github.com/oguduf/coding-clinic/tree/problem-12) | [Python Kubernetes Secret Sync Controller](https://github.com/oguduf/coding-clinic/tree/problem-12) | Kopf controller that watches opted-in ConfigMaps and synchronizes selected values from AWS Secrets Manager into owned Kubernetes Secrets. |
 | [problem-13](https://github.com/oguduf/coding-clinic/tree/problem-13) | [Kubernetes Pod Security and Compliance Auditor](https://github.com/oguduf/coding-clinic/tree/problem-13) | Read-only Python audit of Pod data for privileged containers, hostPath volumes, and missing CPU or memory limits. |
 | [problem-14](https://github.com/oguduf/coding-clinic/tree/problem-14) | [Reusable Kustomize Observability and Security Component](https://github.com/oguduf/coding-clinic/tree/problem-14) | Reusable Kustomize component for metrics and log sidecars, scrape annotations, and baseline container security settings. |
+| [problem-15](https://github.com/oguduf/coding-clinic/tree/problem-15) | [Kubernetes NetworkPolicy Generator](https://github.com/oguduf/coding-clinic/tree/problem-15) | Python generates deterministic ingress and egress policies from YAML service intent, with optional DNS and offline validation. |
+| [problem-16](https://github.com/oguduf/coding-clinic/tree/problem-16) | [Automated AWS IAM MFA Enforcement](https://github.com/oguduf/coding-clinic/tree/problem-16) | Event-driven Lambda checks and attaches an MFA enforcement policy for new IAM users and supports SNS notifications; dry-run by default. |
+| [problem-17](https://github.com/oguduf/coding-clinic/tree/problem-17) | [SSH Key Rotation with Ansible](https://github.com/oguduf/coding-clinic/tree/problem-17) | Staged host and authorized-key rotation with backups, fingerprint approval, SSH validation, inventory updates, and owner reports. |
+| [problem-18](https://github.com/oguduf/coding-clinic/tree/problem-18) | [Automated S3 Security Compliance and Remediation](https://github.com/oguduf/coding-clinic/tree/problem-18) | Terraform, AWS Config, and Lambda evaluate bucket-level Block Public Access settings and support explicitly gated remediation. |
+| [problem-19](https://github.com/oguduf/coding-clinic/tree/problem-19) | [Security Hub Findings Prioritization and Jira Automation](https://github.com/oguduf/coding-clinic/tree/problem-19) | Python filters, deduplicates, and prioritizes findings by severity and asset criticality, with optional Jira issue creation. |
+| [problem-20](https://github.com/oguduf/coding-clinic/tree/problem-20) | [Automated Git Secret Detection and Prevention](https://github.com/oguduf/coding-clinic/tree/problem-20) | Gitleaks and pre-commit detect staged secrets, with GitHub Actions history scanning as a second security gate. |
 
 ## Open a lab
 
