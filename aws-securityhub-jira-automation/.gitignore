@@ -1,8 +1,0 @@
-# Local caches and credentials
-__pycache__/
-.pytest_cache/
-.ruff_cache/
-.venv/
-.env
-report.json
-reports/
