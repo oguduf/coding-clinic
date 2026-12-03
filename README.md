@@ -1,146 +1,105 @@
-﻿# Code Clinic Problem 16: Automated AWS IAM MFA Enforcement
+# Code Clinic Problem 17: SSH Key Rotation with Ansible
 
-## Project overview
+## Overview
 
-This code-only lab contains a Python 3.12 AWS Lambda handler that responds to successful IAM `CreateUser` CloudTrail events. In explicit live mode, it checks whether a configured customer-managed MFA enforcement policy is already attached, attaches it if absent, then publishes a credential-free SNS notification. The default is dry-run, and all tests use mocked AWS clients.
+This code-only lab builds a reusable Ansible role for staged SSH host-key rotation and managed-user `authorized_keys` rotation across Linux servers. It includes protected target-side backups, out-of-band fingerprint approval, strict SSH validation, controller-side inventory output, local owner reports, offline tests, and CI.
 
-**No AWS account was accessed. No IAM policies or users, Lambda functions, EventBridge rules, or SNS topics were created. No notification was sent.**
+**No real servers were contacted, no SSH keys or accounts were changed, no SSH service was reloaded, and no email was sent.** Live rotation is disabled by default.
 
-## Original problem statement
+## Problem statement
 
-> Implement a Python Lambda (or Azure Function) that is triggered on new IAM user creation and automatically attaches an MFA-enforcement policy + sends a notification.
+> Create an Ansible role that rotates SSH host keys and authorized_keys across a fleet, updates a central key inventory, and notifies server owners.
 
-## Enterprise problem and architecture
+Manual fleet rotation is slow and risks lockout. Automation must preserve access, verify each change, and stop safely after failure.
 
-New IAM users can be created through console workflows, automation, or API calls. Event-driven enforcement standardizes attachment of an MFA guardrail and creates an audit notification. The Lambda handles duplicate deliveries by checking the attachment before writing.
+## Architecture
 
 ```mermaid
 flowchart LR
-  U[IAM CreateUser] --> C[CloudTrail]
-  C --> E[EventBridge rule]
-  E --> L[Lambda: default dry-run]
-  L --> I[Check attached user policies]
-  I --> A[Attach configured MFA policy if missing]
-  A --> S[Publish SNS notification]
-  L --> W[CloudWatch Logs]
+  I[Sample inventory] --> P[Local preflight]
+  P --> R[Reusable role, serial one]
+  R --> B[Protected target backups]
+  B --> S[Stage replacement host keys]
+  S --> A[Out-of-band fingerprint approval]
+  A --> U[Add new user keys]
+  U --> H[Validate sshd and activate host keys]
+  H --> V[Independent SSH test with strict known_hosts]
+  V --> X[Retire explicitly selected old keys]
+  X --> C[Controller JSON inventory and local reports]
 ```
 
-CloudTrail records the API call. EventBridge matches only successful `CreateUser` events and invokes Lambda. IAM is a global service; its global service events for this integration are delivered through `us-east-1`. CloudTrail must be configured to record the event, and EventBridge must have permission to invoke the Lambda. These are examples only; this lab creates none of those AWS resources.
-
-## Repository layout
+## Structure
 
 ```text
-.
-├── .github/workflows/ci.yml
-├── README.md
-└── aws-iam-mfa-enforcement/
-    ├── lambda_function.py
-    ├── requirements.txt
-    ├── policies/
-    │   ├── mfa-enforcement.json
-    │   ├── mfa-enrollment-permissions.json
-    │   └── lambda-execution-policy.json
-    ├── config/
-    │   ├── eventbridge-rule.json
-    │   └── environment.example.json
-    ├── examples/
-    │   ├── create-user-event.json
-    │   └── failed-create-user-event.json
-    └── tests/test_lambda_function.py
+.github/workflows/ci.yml
+README.md
+ansible-ssh-key-rotation/
+├── ansible.cfg
+├── inventory/hosts.yml
+├── inventory/group_vars/all.yml
+├── roles/ssh_rotation/{defaults,tasks,handlers}/
+├── templates/{key-inventory.json.j2,notification.txt.j2}
+├── examples/key-inventory.example.json
+├── tests/test_rotation.py
+├── rotate-ssh.yml
+├── requirements.txt
+└── requirements.yml
 ```
 
-There is one repository-root README and one root workflow. The separate enrollment policy is included because `NotAction` exceptions in a Deny statement do not grant those permissions.
+There is one root README and one repository-level workflow.
 
-## Prerequisites and local setup
+## Prerequisites and setup
 
-- Python 3.12
-- pip
-
-From the repository root:
+Use Python 3.12 and a supported Linux Ansible control node. Use WSL on Windows. From the repository root:
 
 ```bash
-cd aws-iam-mfa-enforcement
+cd ansible-ssh-key-rotation
 python -m pip install -r requirements.txt
-python -m ruff check .
-python -m pytest -v
+ansible-galaxy collection install -r requirements.yml
 ```
 
-The function imports Boto3 only when live mode must create clients. Unit tests inject mocked clients and never discover credentials or call AWS.
+The inventory uses RFC 5737 documentation IPs (`192.0.2.0/24`); they are examples, not reachable hosts.
 
-## Event rule and sample events
+## Safe validation and usage
 
-`config/eventbridge-rule.json` matches `source=aws.iam`, CloudTrail API events for `iam.amazonaws.com` / `CreateUser`, and events without `detail.errorCode`. The success and failure samples under `examples/` use fictional identifiers. The Lambda independently checks the event source/name and ignores failed events as defense in depth.
-
-A production EventBridge target also needs a Lambda resource permission allowing `events.amazonaws.com` to invoke the function, scoped to the rule ARN. Configure CloudTrail and the EventBridge rule in the integration Region (`us-east-1` for IAM global events). Confirm the selected trail records global service events. Do not deploy the sample rule without reviewing account, region, retry, and permission settings.
-
-## Lambda behavior
-
-1. Ignore unrelated events and failed `CreateUser` calls.
-2. Extract a valid IAM username from the request parameters, with a response fallback.
-3. Validate the account, policy ARN, SNS topic ARN, and dry-run setting.
-4. Default to `DRY_RUN=true`; dry-run returns a structured preview and makes no AWS calls.
-5. When explicitly set to `DRY_RUN=false`, paginate `ListAttachedUserPolicies`.
-6. Attach only the configured policy if it is not already attached.
-7. Publish an SNS message after successful attachment or when a duplicate event finds the policy already attached.
-
-The notification includes account ID, username, action, status, and EventBridge event ID. It never includes credentials. SNS subscriptions must already exist and be confirmed for recipients to receive messages. A notification failure propagates, so an asynchronous retry can re-check the policy and retry the notification; duplicate notifications are possible.
-
-AWS API errors are logged by exception type without dumping event bodies or response contents, then re-raised. A raised error can trigger Lambda's asynchronous retry behavior; returning an error dictionary would not. IAM propagation delays can cause transient `NoSuchEntity` errors after user creation. Configure retry limits, alarms, and a dead-letter destination for a production deployment.
-
-## Environment configuration
-
-`config/environment.example.json` is synthetic:
-
-```json
-{
-  "MFA_POLICY_ARN": "arn:aws:iam::123456789012:policy/EnforceMFA",
-  "SNS_TOPIC_ARN": "arn:aws:sns:us-east-1:123456789012:iam-security-alerts",
-  "DRY_RUN": "true"
-}
+```bash
+cd ansible-ssh-key-rotation
+yamllint -c .yamllint . ../.github/workflows/ci.yml
+ansible-lint
+ansible-playbook -i inventory/hosts.yml rotate-ssh.yml --syntax-check
+python -m unittest discover -s tests -v
 ```
 
-Replace fictional account/topic/policy values when designing a real deployment. `MFA_POLICY_ARN` must belong to the same account as the created user. `DRY_RUN` accepts only `true` or `false`; if absent, it is `true`. The code does not store credentials and uses the standard AWS credential provider chain only when live clients are created.
+Syntax checking does not execute rotation. A normal run with checked-in defaults is a local simulation: `ssh_rotation_enabled: false`, `ssh_rotation_dry_run: true`, no remote fact gathering, and no role execution. Do not enable live mode in this lab.
 
-## MFA enforcement and enrollment
+## Configuration and rotation workflow
 
-`policies/mfa-enforcement.json` uses an explicit Deny with `NotAction` exceptions and `BoolIfExists` on `aws:MultiFactorAuthPresent=false`. `BoolIfExists` matters because the condition key can be absent for long-term IAM access keys; those requests are therefore denied for all actions except the narrow MFA/bootstrap exceptions. Long-term keys do not satisfy MFA. CLI users need temporary credentials obtained with `sts:GetSessionToken` and an MFA code for the MFA context to be present.
+The sample inventory defines synthetic hosts and owners. Variables provide a synthetic public key and safe defaults. A real operation needs a unique rotation ID, valid replacement public keys, an externally managed validation identity, a strict `known_hosts` file, explicit recovery access, and approved host fingerprints. Keep private keys in a vault or protected secret store; never commit or log them.
 
-The exception list does not grant enrollment permissions. `policies/mfa-enrollment-permissions.json` is a separate, limited example for users to create a virtual device named after their IAM username and enable, view, list, and resynchronize their own device. It deliberately does not allow users to deactivate MFA themselves. Review the exact UX and permissions required by your enrollment method; `ListVirtualMFADevices` is read-only but requires `Resource: "*"`.
+Host keys authenticate the server to SSH clients. User keys in `authorized_keys` authorize users on the server. The role reads effective host-key paths from `sshd -T`, backs up SSH configuration and key files on the target, and stages keys matching the configured RSA, ECDSA, or Ed25519 path. It then waits for independent fingerprint review and client trust-store updates. It never disables host-key verification or calls `ssh-keyscan`.
 
-The policy only enforces MFA after attachment. It does not register an MFA device. This reactive event-driven design leaves a short window between user creation and policy attachment; it is not an instantaneous preventive control. Existing group or account policies may also affect the final result.
+After approval, the role adds replacement user keys as one batch with `exclusive: false`, preserving unrelated entries. It validates `sshd -t`, activates the staged host keys, reloads the OS-specific service, and tests access with `StrictHostKeyChecking=yes` and the explicit known-hosts file. It removes only explicitly listed retired keys after access passes, then validates access again.
 
-## Lambda execution-role permissions
+## Backups, rollback, and idempotency
 
-`policies/lambda-execution-policy.json` is a least-privilege example for the application role. It scopes policy listing/attachment to IAM users in the example account, restricts `iam:AttachUserPolicy` with `iam:PolicyARN`, restricts `sns:Publish` to the sample topic, and limits log-stream/event writes to the function log group. `logs:CreateLogGroup` uses `Resource: "*"` because that action does not support resource-level scoping. Replace account, topic, Region, policy, and function-name values before any real use. Do not attach `AdministratorAccess`.
+Backups remain on each target under `/var/backups/ssh-key-rotation/<rotation-id>` with root-only permissions. Private host keys are never copied to the controller. On a role failure after backups complete, rescue tasks attempt to restore SSH configuration, host keys, and the original `authorized_keys`, validate configuration, and reload SSH. The fleet runs one server at a time and stops after a failure. Recovery still requires an independent access path. Static tests do not prove live rollback; validate in disposable VMs for each supported OS before production.
 
-The execution role also needs a trust policy allowing Lambda to assume it. Example trust relationship:
+Completion markers are written only after validations and bind the rotation ID to a configuration digest. Reusing a completed ID with changed settings fails. Staged key generation and backup creation are guarded against unnecessary repeat work; authorized-key additions are idempotent.
 
-```json
-{
-  "Version": "2012-10-17",
-  "Statement": [{
-    "Effect": "Allow",
-    "Principal": {"Service": "lambda.amazonaws.com"},
-    "Action": "sts:AssumeRole"
-  }]
-}
-```
+## Inventory and owner reports
 
-No role is created by this lab.
+`ansible-ssh-key-rotation/examples/key-inventory.example.json` shows hostname, owner, rotation ID, public fingerprints, status, and timestamp. The controller template preserves records for non-target hosts and writes one record per target. Owner notifications are rendered as local text under ignored `reports/`; SMTP is not configured. Statuses distinguish simulated, pending, success, skipped, and failed rotations.
 
-## Idempotency and security limitations
+## Security and production considerations
 
-Repeated events do not create duplicate policy associations because the handler checks attached policies first. It intentionally still notifies for an already-enforced user so a retried notification can succeed. There is no persistent event store, so exactly-once notifications are outside scope.
+- Use least privilege; elevate only operations requiring root access.
+- Protect backup/state directories and set production encryption and retention controls.
+- Verify fingerprints through an independent trusted channel before updating client trust.
+- Coordinate a maintenance window, owners, monitoring, and serial rollout.
+- Validate service names, OpenSSH paths, FIPS policy, SELinux, and rollback on each supported distribution.
+- Inventory automation dependencies before retiring keys. Keep an independent console/recovery route.
+- CI uses `contents: read`, has no SSH credentials, and never runs live rotation.
 
-- Event-driven enforcement is reactive and depends on CloudTrail/EventBridge delivery.
-- IAM propagation delays can affect newly created users and policy attachments.
-- Incorrect policy exceptions can lock out users or exempt more actions than intended. Review and validate policies before use.
-- This covers IAM users only, not the AWS root user or federated identities. IAM Identity Center and federated temporary credentials are generally preferable for workforce access.
-- Legacy automation using long-term IAM user access keys can stop working when this Deny policy is attached.
-- The policy does not provide complete identity security or prevent all credential compromise.
-- Network, CNI, and application-layer controls are outside this project.
+## Limitations
 
-## CI
-
-The single root workflow `.github/workflows/ci.yml` runs on pull requests and pushes to `main`. It uses `contents: read`, installs pinned Python dependencies, runs Ruff and pytest, and parses every JSON example/policy. All AWS interactions are mocked; CI has no AWS credentials and does not create resources.
-
+Offline tests validate YAML structure, sequencing contracts, and template output. They do not prove connectivity, daemon behavior, or real rollback. Production adoption requires disposable-host integration tests and operational security review.

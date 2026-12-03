@@ -1,0 +1,8 @@
+---
+- name: Remove only explicitly listed old public keys
+  ansible.posix.authorized_key:
+    user: "{{ ssh_rotation_user }}"
+    key: "{{ item }}"
+    state: absent
+  loop: "{{ ssh_rotation_retired_public_keys }}"
+  become: true

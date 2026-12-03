@@ -1,0 +1,12 @@
+{% set old_text = lookup('file', ssh_rotation_controller_report_dir ~ '/key-inventory.json', errors='ignore') %}
+{% set old = (old_text | from_json) if old_text else {'servers': []} %}
+{% set targets = groups.get('linux_servers', []) %}
+{% set state = namespace(records=[]) %}
+{% for row in old.servers | default([]) %}
+{% if row.hostname not in targets and row.hostname not in (state.records | map(attribute='hostname') | list) %}{% set state.records = state.records + [row] %}{% endif %}
+{% endfor %}
+{% for name in targets %}
+{% set h = hostvars[name] %}
+{% set state.records = state.records + [{'hostname': h.inventory_hostname, 'owner': h.server_owner | default('unassigned'), 'rotation_id': ssh_rotation_id, 'status': ('simulated' if (not ssh_rotation_enabled | bool or ssh_rotation_dry_run | bool) else h.ssh_rotation_status | default('pending')), 'host_key_fingerprints': h.ssh_rotation_fingerprints | default([]), 'updated_at': (ansible_date_time.iso8601 if h.ssh_rotation_status | default('') == 'success' else none)}] %}
+{% endfor %}
+{{ {'schema_version': 1, 'servers': state.records} | to_nice_json }}

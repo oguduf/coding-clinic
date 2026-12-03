@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "servers": [
+    {
+      "hostname": "web-01",
+      "owner": "web-team@example.com",
+      "rotation_id": "lab-rotation-001",
+      "status": "simulated",
+      "host_key_fingerprints": [],
+      "updated_at": null
+    }
+  ]
+}
