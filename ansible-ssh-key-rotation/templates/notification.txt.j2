@@ -1,0 +1,10 @@
+Subject: SSH Key Rotation Report
+
+Server: {{ report_hostname }}
+Owner: {{ report_owner }}
+Rotation ID: {{ ssh_rotation_id }}
+Host key fingerprints: {{ report_fingerprints | join(', ') if report_fingerprints else 'not generated' }}
+Overall status: {{ report_status | upper }}
+Details: {{ report_detail }}
+
+Rendered locally; no email was sent.

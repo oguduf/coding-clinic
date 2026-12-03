@@ -1,0 +1,27 @@
+---
+- name: Validate supported host key paths and RSA strength
+  ansible.builtin.assert:
+    that:
+      - item | basename is search('_(rsa|ecdsa|ed25519)$')
+      - ssh_rotation_host_key_bits | int >= 3072
+  loop: "{{ ssh_rotation_host_paths }}"
+- name: Generate replacement key matching the configured algorithm
+  ansible.builtin.command:
+    argv: "{{ ['ssh-keygen', '-q', '-t', ('rsa' if (item | basename is search('_rsa$')) else 'ecdsa' if (item | basename is search('_ecdsa$')) else 'ed25519')] + (['-b', ssh_rotation_host_key_bits | string] if (item | basename is search('_rsa$')) else []) + ['-N', '', '-f', ssh_rotation_backup_root ~ '/' ~ ssh_rotation_id ~ '/' ~ (item | basename) ~ '.new', '-C', inventory_hostname ~ ' ' ~ ssh_rotation_id] }}"
+    creates: "{{ ssh_rotation_backup_root }}/{{ ssh_rotation_id }}/{{ item | basename }}.new"
+  loop: "{{ ssh_rotation_host_paths }}"
+  become: true
+  no_log: true
+- name: Read staged public fingerprints
+  ansible.builtin.command:
+    argv:
+      - ssh-keygen
+      - -lf
+      - "{{ ssh_rotation_backup_root }}/{{ ssh_rotation_id }}/{{ item | basename }}.new.pub"
+  loop: "{{ ssh_rotation_host_paths }}"
+  register: ssh_rotation_fingerprint_cmd
+  changed_when: false
+  become: true
+- name: Record fingerprints for approval
+  ansible.builtin.set_fact:
+    ssh_rotation_fingerprints: "{{ ssh_rotation_fingerprint_cmd.results | map(attribute='stdout') | map('regex_search', 'SHA256:[A-Za-z0-9+/=]+') | select('string') | list }}"
