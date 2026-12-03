@@ -1,32 +1,77 @@
-# Coding Clinic
+# Code Clinic — Problem 19
 
-A portfolio of **14 independent, code-only cloud and DevOps labs**. The main branch is the catalog; each implementation and its detailed README are on the corresponding `problem-N` branch.
+## Problem 19: Security Hub Findings Prioritization and Jira Automation
 
-The labs cover reusable infrastructure, automation, security, CI/CD, Kubernetes, and platform engineering. They are designed for local validation, mocked tests, and review. **No cloud or Kubernetes resources are provisioned by these labs.** Check each problem README for its prerequisites, validation steps, and any explicitly gated live-use options.
+This lab reads AWS Security Hub findings, filters out resolved or archived records, deduplicates updates, and scores each finding using its severity and configured asset criticality. It can produce a local JSON dry-run report or, only when explicitly enabled, create Jira Cloud issues. It does not remediate AWS resources.
 
-## Problem catalog
+### Architecture
 
-| Branch | Lab | What it demonstrates |
-| --- | --- | --- |
-| [problem-1](https://github.com/oguduf/coding-clinic/tree/problem-1) | [Enterprise Multi-AZ AWS VPC Terraform Module](https://github.com/oguduf/coding-clinic/tree/problem-1) | Reusable Terraform for multi-AZ public and private subnets, per-AZ NAT, and S3/ECR endpoints, with environment configurations and offline validation. |
-| [problem-2](https://github.com/oguduf/coding-clinic/tree/problem-2) | [Enterprise Linux Security Hardening with Ansible](https://github.com/oguduf/coding-clinic/tree/problem-2) | CIS-aligned baseline automation for Ubuntu and RHEL, including SSH hardening, Fail2ban, and security updates. |
-| [problem-3](https://github.com/oguduf/coding-clinic/tree/problem-3) | [AWS EBS Cost Optimizer](https://github.com/oguduf/coding-clinic/tree/problem-3) | Read-only Python tooling to report unattached EBS volumes by age, estimate storage cost, and create a manual review plan from synthetic fixtures by default. |
-| [problem-4](https://github.com/oguduf/coding-clinic/tree/problem-4) | [Cross-Account IAM Automation: Terraform + Python](https://github.com/oguduf/coding-clinic/tree/problem-4) | Least-privilege CI/CD role assumption across AWS accounts using scoped trust, external IDs, and temporary credentials. |
-| [problem-5](https://github.com/oguduf/coding-clinic/tree/problem-5) | [AWS EBS Snapshot Automation and Retention](https://github.com/oguduf/coding-clinic/tree/problem-5) | Bash and AWS CLI framework to select tagged instances, plan volume snapshots, and evaluate retention with explicit execution safeguards. |
-| [problem-6](https://github.com/oguduf/coding-clinic/tree/problem-6) | [Multi-Architecture Container Security Pipeline](https://github.com/oguduf/coding-clinic/tree/problem-6) | GitHub Actions supply-chain workflow for AMD64/ARM64 builds, vulnerability gates, and controlled image publication and signing by digest. |
-| [problem-7](https://github.com/oguduf/coding-clinic/tree/problem-7) | [Reusable GitHub Actions Semantic Versioning Automation](https://github.com/oguduf/coding-clinic/tree/problem-7) | Composite action that interprets Conventional Commits, calculates a SemVer bump, prepares changelog text, and supports a safe dry-run. |
-| [problem-8](https://github.com/oguduf/coding-clinic/tree/problem-8) | [Terraform Plan Policy Validator](https://github.com/oguduf/coding-clinic/tree/problem-8) | Offline Python validation of Terraform plan JSON for selected S3 public-access controls, required tags, and supplied cost estimates. |
-| [problem-9](https://github.com/oguduf/coding-clinic/tree/problem-9) | [Argo CD ApplicationSet and Kustomize Multi-Cluster GitOps](https://github.com/oguduf/coding-clinic/tree/problem-9) | Shared Kubernetes base with DEV, STAGE, and PROD overlays generated through an Argo CD ApplicationSet. |
-| [problem-10](https://github.com/oguduf/coding-clinic/tree/problem-10) | [Automated Terraform Drift Detection and Cost Monitoring](https://github.com/oguduf/coding-clinic/tree/problem-10) | Scheduled refresh-only drift checks, a separate Infracost estimate, and optional Slack reporting; scheduling is disabled by default. |
-| [problem-11](https://github.com/oguduf/coding-clinic/tree/problem-11) | [Reusable Helm Chart for a 12-Factor Kubernetes Application](https://github.com/oguduf/coding-clinic/tree/problem-11) | Reusable Helm chart with values validation, health checks, resource controls, HPA, PDB, NetworkPolicy, and optional External Secrets integration. |
-| [problem-12](https://github.com/oguduf/coding-clinic/tree/problem-12) | [Python Kubernetes Secret Sync Controller](https://github.com/oguduf/coding-clinic/tree/problem-12) | Kopf controller that watches opted-in ConfigMaps and synchronizes selected values from AWS Secrets Manager into owned Kubernetes Secrets. |
-| [problem-13](https://github.com/oguduf/coding-clinic/tree/problem-13) | [Kubernetes Pod Security and Compliance Auditor](https://github.com/oguduf/coding-clinic/tree/problem-13) | Read-only Python audit of Pod data for privileged containers, hostPath volumes, and missing CPU or memory limits. |
-| [problem-14](https://github.com/oguduf/coding-clinic/tree/problem-14) | [Reusable Kustomize Observability and Security Component](https://github.com/oguduf/coding-clinic/tree/problem-14) | Reusable Kustomize component for metrics and log sidecars, scrape annotations, and baseline container security settings. |
+```mermaid
+flowchart LR
+  F[ASFF fixture or Security Hub] --> C[Filter active unresolved]
+  C --> D[Deduplicate ProductArn + Id]
+  D --> P[Severity + asset criticality score]
+  P --> R[JSON report / dry run]
+  P -->|explicit live write| J[Jira search by stable label]
+  J -->|not found| I[Create Jira issue]
+```
 
-## Open a lab
+### Project location and files
 
-Select a branch in the catalog to read its full problem statement, architecture, prerequisites, usage examples, tests, and security notes.
+The implementation is in `aws-securityhub-jira-automation/`. Its CLI and library modules are deliberately small: `main.py` coordinates the workflow, `securityhub.py` collects and filters ASFF findings, `prioritizer.py` scores and sorts them, and `jira_client.py` talks to Jira. Synthetic inputs and the mocked test suite are in `examples/` and `tests/`.
 
-## Main branch
+### Prerequisites
 
-The `main` branch provides this portfolio index. Each lab's source files and detailed instructions remain on its corresponding `problem-N` branch.
+- Python 3.12+
+- For AWS reads only: AWS CLI or another supported credential provider with Security Hub enabled in the configured regions and `securityhub:GetFindings` permission.
+- For ticket writes only: Jira Cloud project access and an API token. Configure `JIRA_BASE_URL`, `JIRA_EMAIL`, and `JIRA_API_TOKEN` in the process environment. Never commit `.env` or credentials.
+
+Install and run the offline workflow from the project directory:
+
+```powershell
+cd aws-securityhub-jira-automation
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
+python main.py --output report.json
+python -m pytest -q
+ruff check .
+```
+
+The default reads only `examples/findings.json`; it makes no AWS or Jira client and creates no tickets. `--input path.json` selects another ASFF JSON fixture. To collect live findings without writing tickets, explicitly pass `--live`. To enable ticket writes, pass both `--live --create-tickets`; those flags are intentionally separate from the default path. `--input` and `--live` cannot be combined. Example live commands:
+
+```powershell
+python main.py --live --output report.json
+$env:JIRA_BASE_URL = "https://your-domain.atlassian.net"
+$env:JIRA_EMAIL = "your.name@example.com"
+$env:JIRA_API_TOKEN = "<your Jira API token>"
+python main.py --live --create-tickets --output report.json
+```
+
+The last command writes to Jira. Review the dry-run report first and verify project configuration before enabling it. The code uses the configured project and issue type (`SEC` / `Task` in the sample); change them to values that exist in your Jira site.
+
+### Scoring and deduplication
+
+Severity maps to Critical=4, High=3, Medium=2, Low=1, Informational=0. Asset criticality maps to Critical=4, High=3, Medium=2, Low=1. The highest configured resource criticality is used; unlisted resources use `default_asset_criticality`. The two values are added, then mapped: 7â€“8=P1, 5â€“6=P2, 3â€“4=P3, 0â€“2=P4. Only configured ticket priorities are eligible, and informational findings are excluded by default. Unsupported severity fails closed.
+
+The collector requests active NEW/NOTIFIED findings and paginates every configured region. Filtering is repeated locally. Records sharing `ProductArn` and `Id` collapse to their newest `UpdatedAt`. Jira idempotency uses a stable SHA-256-derived label; the tool searches the configured project before issue creation. Search errors stop creation for that finding. Issue creation is never automatically retried because a network timeout can leave the write outcome ambiguous. Check Jira for the label before manually retrying an uncertain create.
+
+### Configuration and report
+
+Edit `config/settings.json` to set AWS regions, Jira project and issue type, the ticket priority allowlist, default asset criticality, resource criticality overrides, and timeout/retry settings. Resource IDs in the sample map and findings are synthetic examples; replace them with your own resource identifiers. `examples/report.example.json` illustrates the report shape. A generated report includes counts, scored findings, ticket status, and any per-finding errors. Treat reports as security data: they can contain account IDs and vulnerability details. Store them with restricted access and do not publish them.
+
+### Security, reliability, and limits
+
+- Offline by default. AWS access requires `--live`; Jira writes additionally require `--create-tickets` and environment credentials.
+- No automatic AWS remediation is performed. Jira API calls use HTTPS certificate verification and bounded timeouts; secrets are not included in logs or reports.
+- The IAM permission should be read-only and limited to `securityhub:GetFindings` in the intended accounts/regions. Use short-lived AWS credentials or an assumed role in production.
+- Jira API tokens are secrets. Use a secret manager in CI/production, least-privilege project permissions, and token rotation. Avoid shell history when entering real secrets.
+- The pre-create Jira search reduces duplicate issues but is not an atomic uniqueness guarantee. Concurrent runs can race; for stronger guarantees, serialize the job or add a Jira-side uniqueness mechanism.
+- API pagination, transient Jira search retries, and stable labels support repeat runs. Issue creation has no retry after uncertain outcomes to avoid duplicate writes.
+- Scoring is a transparent lab heuristic, not a substitute for exploitability, exposure, business impact, or vulnerability context. Calibrate and review thresholds before operational use.
+- The sample CI workflow runs lint, unit tests, JSON validation, and the offline CLI. It has no cloud credentials and never writes to Jira.
+
+### Continuous integration
+
+The repository has one root workflow at `.github/workflows/ci.yml`. It runs for pushes and pull requests to `main` and `dev`, using Python 3.12. Its checks are Ruff linting, pytest with mocked AWS/Jira behavior, JSON parsing, and an offline CLI smoke run. No AWS or Jira secrets are configured in CI.
+

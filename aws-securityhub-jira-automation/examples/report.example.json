@@ -1,0 +1,5 @@
+{
+  "mode": "offline-dry-run",
+  "counts": {"input": 8, "active_unresolved": 6, "excluded": 2, "duplicates": 1, "unique": 5, "ticket_eligible": 3, "created": 0, "existing": 0, "failed": 0},
+  "note": "Illustrative only. Generate a report from the current fixture with: python main.py --output report.json"
+}
