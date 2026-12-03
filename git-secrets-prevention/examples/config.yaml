@@ -1,0 +1,7 @@
+---
+application:
+  name: demo-app
+  environment: development
+secrets:
+  api_key_env: APP_API_KEY
+  database_password_env: DATABASE_PASSWORD

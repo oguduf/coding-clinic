@@ -1,0 +1,7 @@
+title = "Enterprise Secret Scanning"
+[extend]
+useDefault = true
+[[rules]]
+id = "enterprise-token"
+description = "Synthetic enterprise API token"
+regex = '''ENTLAB_[A-Za-z0-9]{32}'''

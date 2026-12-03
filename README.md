@@ -1,32 +1,56 @@
-# Coding Clinic
+# Problem 20: Automated Git Secret Detection and Prevention
 
-A portfolio of **14 independent, code-only cloud and DevOps labs**. The main branch is the catalog; each implementation and its detailed README are on the corresponding `problem-N` branch.
+This code-only lab uses Gitleaks and pre-commit to detect hardcoded secrets in staged application and infrastructure code. GitHub Actions scans the full available Git history as a second security gate. No cloud resources are created.
 
-The labs cover reusable infrastructure, automation, security, CI/CD, Kubernetes, and platform engineering. They are designed for local validation, mocked tests, and review. **No cloud or Kubernetes resources are provisioned by these labs.** Check each problem README for its prerequisites, validation steps, and any explicitly gated live-use options.
+**Original problem:** Develop a Git pre-commit hook or CI step that scans infrastructure and application code for hardcoded secrets and blocks the commit.
 
-## Problem catalog
+Credentials accidentally committed to Git may remain in history after they are removed from a file. A local hook gives developers early feedback; CI provides a central check when hooks are bypassed.
 
-| Branch | Lab | What it demonstrates |
-| --- | --- | --- |
-| [problem-1](https://github.com/oguduf/coding-clinic/tree/problem-1) | [Enterprise Multi-AZ AWS VPC Terraform Module](https://github.com/oguduf/coding-clinic/tree/problem-1) | Reusable Terraform for multi-AZ public and private subnets, per-AZ NAT, and S3/ECR endpoints, with environment configurations and offline validation. |
-| [problem-2](https://github.com/oguduf/coding-clinic/tree/problem-2) | [Enterprise Linux Security Hardening with Ansible](https://github.com/oguduf/coding-clinic/tree/problem-2) | CIS-aligned baseline automation for Ubuntu and RHEL, including SSH hardening, Fail2ban, and security updates. |
-| [problem-3](https://github.com/oguduf/coding-clinic/tree/problem-3) | [AWS EBS Cost Optimizer](https://github.com/oguduf/coding-clinic/tree/problem-3) | Read-only Python tooling to report unattached EBS volumes by age, estimate storage cost, and create a manual review plan from synthetic fixtures by default. |
-| [problem-4](https://github.com/oguduf/coding-clinic/tree/problem-4) | [Cross-Account IAM Automation: Terraform + Python](https://github.com/oguduf/coding-clinic/tree/problem-4) | Least-privilege CI/CD role assumption across AWS accounts using scoped trust, external IDs, and temporary credentials. |
-| [problem-5](https://github.com/oguduf/coding-clinic/tree/problem-5) | [AWS EBS Snapshot Automation and Retention](https://github.com/oguduf/coding-clinic/tree/problem-5) | Bash and AWS CLI framework to select tagged instances, plan volume snapshots, and evaluate retention with explicit execution safeguards. |
-| [problem-6](https://github.com/oguduf/coding-clinic/tree/problem-6) | [Multi-Architecture Container Security Pipeline](https://github.com/oguduf/coding-clinic/tree/problem-6) | GitHub Actions supply-chain workflow for AMD64/ARM64 builds, vulnerability gates, and controlled image publication and signing by digest. |
-| [problem-7](https://github.com/oguduf/coding-clinic/tree/problem-7) | [Reusable GitHub Actions Semantic Versioning Automation](https://github.com/oguduf/coding-clinic/tree/problem-7) | Composite action that interprets Conventional Commits, calculates a SemVer bump, prepares changelog text, and supports a safe dry-run. |
-| [problem-8](https://github.com/oguduf/coding-clinic/tree/problem-8) | [Terraform Plan Policy Validator](https://github.com/oguduf/coding-clinic/tree/problem-8) | Offline Python validation of Terraform plan JSON for selected S3 public-access controls, required tags, and supplied cost estimates. |
-| [problem-9](https://github.com/oguduf/coding-clinic/tree/problem-9) | [Argo CD ApplicationSet and Kustomize Multi-Cluster GitOps](https://github.com/oguduf/coding-clinic/tree/problem-9) | Shared Kubernetes base with DEV, STAGE, and PROD overlays generated through an Argo CD ApplicationSet. |
-| [problem-10](https://github.com/oguduf/coding-clinic/tree/problem-10) | [Automated Terraform Drift Detection and Cost Monitoring](https://github.com/oguduf/coding-clinic/tree/problem-10) | Scheduled refresh-only drift checks, a separate Infracost estimate, and optional Slack reporting; scheduling is disabled by default. |
-| [problem-11](https://github.com/oguduf/coding-clinic/tree/problem-11) | [Reusable Helm Chart for a 12-Factor Kubernetes Application](https://github.com/oguduf/coding-clinic/tree/problem-11) | Reusable Helm chart with values validation, health checks, resource controls, HPA, PDB, NetworkPolicy, and optional External Secrets integration. |
-| [problem-12](https://github.com/oguduf/coding-clinic/tree/problem-12) | [Python Kubernetes Secret Sync Controller](https://github.com/oguduf/coding-clinic/tree/problem-12) | Kopf controller that watches opted-in ConfigMaps and synchronizes selected values from AWS Secrets Manager into owned Kubernetes Secrets. |
-| [problem-13](https://github.com/oguduf/coding-clinic/tree/problem-13) | [Kubernetes Pod Security and Compliance Auditor](https://github.com/oguduf/coding-clinic/tree/problem-13) | Read-only Python audit of Pod data for privileged containers, hostPath volumes, and missing CPU or memory limits. |
-| [problem-14](https://github.com/oguduf/coding-clinic/tree/problem-14) | [Reusable Kustomize Observability and Security Component](https://github.com/oguduf/coding-clinic/tree/problem-14) | Reusable Kustomize component for metrics and log sidecars, scrape annotations, and baseline container security settings. |
+```mermaid
+flowchart LR
+  A[Staged code] --> B[pre-commit and Gitleaks]
+  B -->|clean| C[Commit allowed]
+  B -->|finding| D[Commit blocked]
+  C --> E[GitHub Actions history scan]
+```
 
-## Open a lab
+## Files
 
-Select a branch in the catalog to read its full problem statement, architecture, prerequisites, usage examples, tests, and security notes.
+- `.gitleaks.toml`: default detection rules plus one organization-specific example rule.
+- `.pre-commit-config.yaml`: pinned official Gitleaks hook at the Git repository root.
+- `.github/workflows/ci.yml`: lint, tests, and history scan.
+- `git-secrets-prevention/examples/`: safe application, Terraform, and YAML examples.
+- `git-secrets-prevention/tests/`: temporary fixture and Git integration tests.
 
-## Main branch
+## Prerequisites and installation
 
-The `main` branch provides this portfolio index. Each lab's source files and detailed instructions remain on its corresponding `problem-N` branch.
+Install Git, Python 3.12, Go, pre-commit dependencies, and Gitleaks 8.24.2. The official Gitleaks pre-commit hook builds its pinned release using Go. Install the Gitleaks CLI separately for manual scans and tests. On Windows download the Windows x64 archive from the [v8.24.2 release](https://github.com/gitleaks/gitleaks/releases/tag/v8.24.2), extract `gitleaks.exe`, and put it on your PATH. On Linux download the matching archive from that release, extract `gitleaks`, and put it on your PATH. Verify the download using the published checksums before installing.
+
+From the repository root in PowerShell:
+
+```powershell
+python -m pip install -r git-secrets-prevention/requirements.txt
+gitleaks version
+pre-commit install
+ruff check git-secrets-prevention
+yamllint -d "{extends: default, rules: {line-length: disable, truthy: disable}}" .pre-commit-config.yaml .github/workflows/ci.yml git-secrets-prevention/examples/config.yaml
+python -m unittest discover -s git-secrets-prevention/tests -v
+pre-commit run --all-files
+gitleaks dir . --config .gitleaks.toml --redact
+```
+
+Install the hook in each developer's clone. The official hook scans staged changes using the repository configuration, redacts values, and returns a failure when it finds a secret; Git then blocks the commit. A clean change passes. A rejected change displays `Detect hardcoded secrets ... Failed`; remove the exposed value and use a secret manager before staging again. `pre-commit run --all-files` runs the configured hook, but the hook itself checks staged changes. For a scan of all current files use `gitleaks dir`; `gitleaks git . --config .gitleaks.toml --redact` scans Git history.
+
+## Rules and CI
+
+The configuration extends Gitleaks built-in rules and adds a narrow synthetic token format for demonstrating custom rules. Gitleaks relies on patterns and cannot detect every secret. Review false positives carefully; use narrowly scoped, reviewed exceptions rather than broad directory allowlists.
+
+The workflow checks out full history, installs pinned Gitleaks and Python dependencies, runs lint and isolated tests, and scans history with redacted output. Configure the workflow as a required status check in GitHub branch protection separately. Local hooks can be bypassed, so CI is an additional gate.
+
+## Security and operations
+
+Tests assemble nonfunctional example credentials at runtime in temporary directories and use a temporary Git repository; they do not commit test credentials to this repository. The Terraform sample creates no resources. Its `sensitive` flag redacts some output but does not encrypt values or remove them from Terraform state. The sample YAML names environment variables; the application must resolve them. Supply environment values from an approved secret manager in production.
+
+If a real credential is exposed, revoke or rotate it immediately. Removing it from the latest file does not remove it from Git history. Restrict access to CI output and use the workflow's read-only permissions. Do not publish unredacted scan reports.
+
+Scans do not rewrite source files or history, and reinstalling the hook replaces the same hook rather than adding duplicate executions. Identical inputs and rules should produce consistent results. Pattern detection has false negatives and false positives, and a history scan may reveal existing findings requiring separate investigation. Future improvements include managed secret storage, reviewed rule updates, and regular scanning of additional repositories.
