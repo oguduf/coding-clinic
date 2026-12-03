@@ -1,0 +1,17 @@
+{
+  "version": "0",
+  "id": "11111111-2222-4333-8444-555555555555",
+  "detail-type": "Config Rules Compliance Change",
+  "source": "aws.config",
+  "account": "123456789012",
+  "time": "2026-01-15T12:01:00Z",
+  "region": "us-east-1",
+  "detail": {
+    "awsAccountId": "123456789012",
+    "awsRegion": "us-east-1",
+    "configRuleName": "s3-compliance-dev-public-access",
+    "resourceType": "AWS::S3::Bucket",
+    "resourceId": "example-private-bucket",
+    "newEvaluationResult": {"complianceType": "NON_COMPLIANT"}
+  }
+}

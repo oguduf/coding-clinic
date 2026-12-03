@@ -1,0 +1,6 @@
+{
+  "invokingEvent": "{\"messageType\":\"ConfigurationItemChangeNotification\",\"configurationItem\":{\"resourceType\":\"AWS::S3::Bucket\",\"resourceId\":\"example-private-bucket\",\"configurationItemStatus\":\"OK\",\"configurationItemCaptureTime\":\"2026-01-15T12:00:00Z\",\"awsRegion\":\"us-east-1\",\"awsAccountId\":\"123456789012\"}}",
+  "resultToken": "example-result-token",
+  "eventLeftScope": false,
+  "configRuleName": "s3-compliance-dev-public-access"
+}
