@@ -1,77 +1,56 @@
-# Code Clinic — Problem 19
+# Problem 20: Automated Git Secret Detection and Prevention
 
-## Problem 19: Security Hub Findings Prioritization and Jira Automation
+This code-only lab uses Gitleaks and pre-commit to detect hardcoded secrets in staged application and infrastructure code. GitHub Actions scans the full available Git history as a second security gate. No cloud resources are created.
 
-This lab reads AWS Security Hub findings, filters out resolved or archived records, deduplicates updates, and scores each finding using its severity and configured asset criticality. It can produce a local JSON dry-run report or, only when explicitly enabled, create Jira Cloud issues. It does not remediate AWS resources.
+**Original problem:** Develop a Git pre-commit hook or CI step that scans infrastructure and application code for hardcoded secrets and blocks the commit.
 
-### Architecture
+Credentials accidentally committed to Git may remain in history after they are removed from a file. A local hook gives developers early feedback; CI provides a central check when hooks are bypassed.
 
 ```mermaid
 flowchart LR
-  F[ASFF fixture or Security Hub] --> C[Filter active unresolved]
-  C --> D[Deduplicate ProductArn + Id]
-  D --> P[Severity + asset criticality score]
-  P --> R[JSON report / dry run]
-  P -->|explicit live write| J[Jira search by stable label]
-  J -->|not found| I[Create Jira issue]
+  A[Staged code] --> B[pre-commit and Gitleaks]
+  B -->|clean| C[Commit allowed]
+  B -->|finding| D[Commit blocked]
+  C --> E[GitHub Actions history scan]
 ```
 
-### Project location and files
+## Files
 
-The implementation is in `aws-securityhub-jira-automation/`. Its CLI and library modules are deliberately small: `main.py` coordinates the workflow, `securityhub.py` collects and filters ASFF findings, `prioritizer.py` scores and sorts them, and `jira_client.py` talks to Jira. Synthetic inputs and the mocked test suite are in `examples/` and `tests/`.
+- `.gitleaks.toml`: default detection rules plus one organization-specific example rule.
+- `.pre-commit-config.yaml`: pinned official Gitleaks hook at the Git repository root.
+- `.github/workflows/ci.yml`: lint, tests, and history scan.
+- `git-secrets-prevention/examples/`: safe application, Terraform, and YAML examples.
+- `git-secrets-prevention/tests/`: temporary fixture and Git integration tests.
 
-### Prerequisites
+## Prerequisites and installation
 
-- Python 3.12+
-- For AWS reads only: AWS CLI or another supported credential provider with Security Hub enabled in the configured regions and `securityhub:GetFindings` permission.
-- For ticket writes only: Jira Cloud project access and an API token. Configure `JIRA_BASE_URL`, `JIRA_EMAIL`, and `JIRA_API_TOKEN` in the process environment. Never commit `.env` or credentials.
+Install Git, Python 3.12, Go, pre-commit dependencies, and Gitleaks 8.24.2. The official Gitleaks pre-commit hook builds its pinned release using Go. Install the Gitleaks CLI separately for manual scans and tests. On Windows download the Windows x64 archive from the [v8.24.2 release](https://github.com/gitleaks/gitleaks/releases/tag/v8.24.2), extract `gitleaks.exe`, and put it on your PATH. On Linux download the matching archive from that release, extract `gitleaks`, and put it on your PATH. Verify the download using the published checksums before installing.
 
-Install and run the offline workflow from the project directory:
+From the repository root in PowerShell:
 
 ```powershell
-cd aws-securityhub-jira-automation
-python -m venv .venv
-.\.venv\Scripts\Activate.ps1
-python -m pip install -r requirements.txt
-python main.py --output report.json
-python -m pytest -q
-ruff check .
+python -m pip install -r git-secrets-prevention/requirements.txt
+gitleaks version
+pre-commit install
+ruff check git-secrets-prevention
+yamllint -d "{extends: default, rules: {line-length: disable, truthy: disable}}" .pre-commit-config.yaml .github/workflows/ci.yml git-secrets-prevention/examples/config.yaml
+python -m unittest discover -s git-secrets-prevention/tests -v
+pre-commit run --all-files
+gitleaks dir . --config .gitleaks.toml --redact
 ```
 
-The default reads only `examples/findings.json`; it makes no AWS or Jira client and creates no tickets. `--input path.json` selects another ASFF JSON fixture. To collect live findings without writing tickets, explicitly pass `--live`. To enable ticket writes, pass both `--live --create-tickets`; those flags are intentionally separate from the default path. `--input` and `--live` cannot be combined. Example live commands:
+Install the hook in each developer's clone. The official hook scans staged changes using the repository configuration, redacts values, and returns a failure when it finds a secret; Git then blocks the commit. A clean change passes. A rejected change displays `Detect hardcoded secrets ... Failed`; remove the exposed value and use a secret manager before staging again. `pre-commit run --all-files` runs the configured hook, but the hook itself checks staged changes. For a scan of all current files use `gitleaks dir`; `gitleaks git . --config .gitleaks.toml --redact` scans Git history.
 
-```powershell
-python main.py --live --output report.json
-$env:JIRA_BASE_URL = "https://your-domain.atlassian.net"
-$env:JIRA_EMAIL = "your.name@example.com"
-$env:JIRA_API_TOKEN = "<your Jira API token>"
-python main.py --live --create-tickets --output report.json
-```
+## Rules and CI
 
-The last command writes to Jira. Review the dry-run report first and verify project configuration before enabling it. The code uses the configured project and issue type (`SEC` / `Task` in the sample); change them to values that exist in your Jira site.
+The configuration extends Gitleaks built-in rules and adds a narrow synthetic token format for demonstrating custom rules. Gitleaks relies on patterns and cannot detect every secret. Review false positives carefully; use narrowly scoped, reviewed exceptions rather than broad directory allowlists.
 
-### Scoring and deduplication
+The workflow checks out full history, installs pinned Gitleaks and Python dependencies, runs lint and isolated tests, and scans history with redacted output. Configure the workflow as a required status check in GitHub branch protection separately. Local hooks can be bypassed, so CI is an additional gate.
 
-Severity maps to Critical=4, High=3, Medium=2, Low=1, Informational=0. Asset criticality maps to Critical=4, High=3, Medium=2, Low=1. The highest configured resource criticality is used; unlisted resources use `default_asset_criticality`. The two values are added, then mapped: 7â€“8=P1, 5â€“6=P2, 3â€“4=P3, 0â€“2=P4. Only configured ticket priorities are eligible, and informational findings are excluded by default. Unsupported severity fails closed.
+## Security and operations
 
-The collector requests active NEW/NOTIFIED findings and paginates every configured region. Filtering is repeated locally. Records sharing `ProductArn` and `Id` collapse to their newest `UpdatedAt`. Jira idempotency uses a stable SHA-256-derived label; the tool searches the configured project before issue creation. Search errors stop creation for that finding. Issue creation is never automatically retried because a network timeout can leave the write outcome ambiguous. Check Jira for the label before manually retrying an uncertain create.
+Tests assemble nonfunctional example credentials at runtime in temporary directories and use a temporary Git repository; they do not commit test credentials to this repository. The Terraform sample creates no resources. Its `sensitive` flag redacts some output but does not encrypt values or remove them from Terraform state. The sample YAML names environment variables; the application must resolve them. Supply environment values from an approved secret manager in production.
 
-### Configuration and report
+If a real credential is exposed, revoke or rotate it immediately. Removing it from the latest file does not remove it from Git history. Restrict access to CI output and use the workflow's read-only permissions. Do not publish unredacted scan reports.
 
-Edit `config/settings.json` to set AWS regions, Jira project and issue type, the ticket priority allowlist, default asset criticality, resource criticality overrides, and timeout/retry settings. Resource IDs in the sample map and findings are synthetic examples; replace them with your own resource identifiers. `examples/report.example.json` illustrates the report shape. A generated report includes counts, scored findings, ticket status, and any per-finding errors. Treat reports as security data: they can contain account IDs and vulnerability details. Store them with restricted access and do not publish them.
-
-### Security, reliability, and limits
-
-- Offline by default. AWS access requires `--live`; Jira writes additionally require `--create-tickets` and environment credentials.
-- No automatic AWS remediation is performed. Jira API calls use HTTPS certificate verification and bounded timeouts; secrets are not included in logs or reports.
-- The IAM permission should be read-only and limited to `securityhub:GetFindings` in the intended accounts/regions. Use short-lived AWS credentials or an assumed role in production.
-- Jira API tokens are secrets. Use a secret manager in CI/production, least-privilege project permissions, and token rotation. Avoid shell history when entering real secrets.
-- The pre-create Jira search reduces duplicate issues but is not an atomic uniqueness guarantee. Concurrent runs can race; for stronger guarantees, serialize the job or add a Jira-side uniqueness mechanism.
-- API pagination, transient Jira search retries, and stable labels support repeat runs. Issue creation has no retry after uncertain outcomes to avoid duplicate writes.
-- Scoring is a transparent lab heuristic, not a substitute for exploitability, exposure, business impact, or vulnerability context. Calibrate and review thresholds before operational use.
-- The sample CI workflow runs lint, unit tests, JSON validation, and the offline CLI. It has no cloud credentials and never writes to Jira.
-
-### Continuous integration
-
-The repository has one root workflow at `.github/workflows/ci.yml`. It runs for pushes and pull requests to `main` and `dev`, using Python 3.12. Its checks are Ruff linting, pytest with mocked AWS/Jira behavior, JSON parsing, and an offline CLI smoke run. No AWS or Jira secrets are configured in CI.
-
+Scans do not rewrite source files or history, and reinstalling the hook replaces the same hook rather than adding duplicate executions. Identical inputs and rules should produce consistent results. Pattern detection has false negatives and false positives, and a history scan may reveal existing findings requiring separate investigation. Future improvements include managed secret storage, reviewed rule updates, and regular scanning of additional repositories.
