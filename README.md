@@ -1,38 +1,75 @@
-# Coding Clinic
+# Problem 22: Cloud Metric Anomaly Detection and Alerting
 
-A portfolio of **20 independent, code-only cloud and DevOps labs**. The main branch is the catalog; each implementation and its detailed README are on the corresponding `problem-N` branch.
+This code-only lab analyzes AWS CloudWatch metrics against a recent historical baseline and prepares Slack alerts with predefined troubleshooting actions. It defaults to synthetic offline data and a dry run. No AWS resources are changed and no real Slack notifications are sent during testing.
 
-The labs cover reusable infrastructure, automation, security, CI/CD, Kubernetes, and platform engineering. They are designed for local validation, mocked tests, and review. **No cloud or Kubernetes resources are provisioned by these labs.** Check each problem README for its prerequisites, validation steps, and any explicitly gated live-use options.
+**Original problem:** Query cloud monitoring metrics, detect anomalies using simple statistical methods, and post alerts with recommended actions. This implementation uses AWS CloudWatch and Slack.
 
-## Problem catalog
+## Architecture
 
-| Branch | Lab | What it demonstrates |
-| --- | --- | --- |
-| [problem-1](https://github.com/oguduf/coding-clinic/tree/problem-1) | [Enterprise Multi-AZ AWS VPC Terraform Module](https://github.com/oguduf/coding-clinic/tree/problem-1) | Reusable Terraform for multi-AZ public and private subnets, per-AZ NAT, and S3/ECR endpoints, with environment configurations and offline validation. |
-| [problem-2](https://github.com/oguduf/coding-clinic/tree/problem-2) | [Enterprise Linux Security Hardening with Ansible](https://github.com/oguduf/coding-clinic/tree/problem-2) | CIS-aligned baseline automation for Ubuntu and RHEL, including SSH hardening, Fail2ban, and security updates. |
-| [problem-3](https://github.com/oguduf/coding-clinic/tree/problem-3) | [AWS EBS Cost Optimizer](https://github.com/oguduf/coding-clinic/tree/problem-3) | Read-only Python tooling to report unattached EBS volumes by age, estimate storage cost, and create a manual review plan from synthetic fixtures by default. |
-| [problem-4](https://github.com/oguduf/coding-clinic/tree/problem-4) | [Cross-Account IAM Automation: Terraform + Python](https://github.com/oguduf/coding-clinic/tree/problem-4) | Least-privilege CI/CD role assumption across AWS accounts using scoped trust, external IDs, and temporary credentials. |
-| [problem-5](https://github.com/oguduf/coding-clinic/tree/problem-5) | [AWS EBS Snapshot Automation and Retention](https://github.com/oguduf/coding-clinic/tree/problem-5) | Bash and AWS CLI framework to select tagged instances, plan volume snapshots, and evaluate retention with explicit execution safeguards. |
-| [problem-6](https://github.com/oguduf/coding-clinic/tree/problem-6) | [Multi-Architecture Container Security Pipeline](https://github.com/oguduf/coding-clinic/tree/problem-6) | GitHub Actions supply-chain workflow for AMD64/ARM64 builds, vulnerability gates, and controlled image publication and signing by digest. |
-| [problem-7](https://github.com/oguduf/coding-clinic/tree/problem-7) | [Reusable GitHub Actions Semantic Versioning Automation](https://github.com/oguduf/coding-clinic/tree/problem-7) | Composite action that interprets Conventional Commits, calculates a SemVer bump, prepares changelog text, and supports a safe dry-run. |
-| [problem-8](https://github.com/oguduf/coding-clinic/tree/problem-8) | [Terraform Plan Policy Validator](https://github.com/oguduf/coding-clinic/tree/problem-8) | Offline Python validation of Terraform plan JSON for selected S3 public-access controls, required tags, and supplied cost estimates. |
-| [problem-9](https://github.com/oguduf/coding-clinic/tree/problem-9) | [Argo CD ApplicationSet and Kustomize Multi-Cluster GitOps](https://github.com/oguduf/coding-clinic/tree/problem-9) | Shared Kubernetes base with DEV, STAGE, and PROD overlays generated through an Argo CD ApplicationSet. |
-| [problem-10](https://github.com/oguduf/coding-clinic/tree/problem-10) | [Automated Terraform Drift Detection and Cost Monitoring](https://github.com/oguduf/coding-clinic/tree/problem-10) | Scheduled refresh-only drift checks, a separate Infracost estimate, and optional Slack reporting; scheduling is disabled by default. |
-| [problem-11](https://github.com/oguduf/coding-clinic/tree/problem-11) | [Reusable Helm Chart for a 12-Factor Kubernetes Application](https://github.com/oguduf/coding-clinic/tree/problem-11) | Reusable Helm chart with values validation, health checks, resource controls, HPA, PDB, NetworkPolicy, and optional External Secrets integration. |
-| [problem-12](https://github.com/oguduf/coding-clinic/tree/problem-12) | [Python Kubernetes Secret Sync Controller](https://github.com/oguduf/coding-clinic/tree/problem-12) | Kopf controller that watches opted-in ConfigMaps and synchronizes selected values from AWS Secrets Manager into owned Kubernetes Secrets. |
-| [problem-13](https://github.com/oguduf/coding-clinic/tree/problem-13) | [Kubernetes Pod Security and Compliance Auditor](https://github.com/oguduf/coding-clinic/tree/problem-13) | Read-only Python audit of Pod data for privileged containers, hostPath volumes, and missing CPU or memory limits. |
-| [problem-14](https://github.com/oguduf/coding-clinic/tree/problem-14) | [Reusable Kustomize Observability and Security Component](https://github.com/oguduf/coding-clinic/tree/problem-14) | Reusable Kustomize component for metrics and log sidecars, scrape annotations, and baseline container security settings. |
-| [problem-15](https://github.com/oguduf/coding-clinic/tree/problem-15) | [Kubernetes NetworkPolicy Generator](https://github.com/oguduf/coding-clinic/tree/problem-15) | Python generates deterministic ingress and egress policies from YAML service intent, with optional DNS and offline validation. |
-| [problem-16](https://github.com/oguduf/coding-clinic/tree/problem-16) | [Automated AWS IAM MFA Enforcement](https://github.com/oguduf/coding-clinic/tree/problem-16) | Event-driven Lambda checks and attaches an MFA enforcement policy for new IAM users and supports SNS notifications; dry-run by default. |
-| [problem-17](https://github.com/oguduf/coding-clinic/tree/problem-17) | [SSH Key Rotation with Ansible](https://github.com/oguduf/coding-clinic/tree/problem-17) | Staged host and authorized-key rotation with backups, fingerprint approval, SSH validation, inventory updates, and owner reports. |
-| [problem-18](https://github.com/oguduf/coding-clinic/tree/problem-18) | [Automated S3 Security Compliance and Remediation](https://github.com/oguduf/coding-clinic/tree/problem-18) | Terraform, AWS Config, and Lambda evaluate bucket-level Block Public Access settings and support explicitly gated remediation. |
-| [problem-19](https://github.com/oguduf/coding-clinic/tree/problem-19) | [Security Hub Findings Prioritization and Jira Automation](https://github.com/oguduf/coding-clinic/tree/problem-19) | Python filters, deduplicates, and prioritizes findings by severity and asset criticality, with optional Jira issue creation. |
-| [problem-20](https://github.com/oguduf/coding-clinic/tree/problem-20) | [Automated Git Secret Detection and Prevention](https://github.com/oguduf/coding-clinic/tree/problem-20) | Gitleaks and pre-commit detect staged secrets, with GitHub Actions history scanning as a second security gate. |
+```mermaid
+flowchart LR
+  F[Synthetic fixture] --> A[Metric analysis]
+  C[CloudWatch GetMetricData] -->|explicit live mode| A
+  A --> D[Per-series Z-score]
+  D --> R[JSON report]
+  D --> P[Slack Block Kit payload]
+  P -->|explicit live send| S[Slack incoming webhook]
+```
 
-## Open a lab
+The project is in `aws-cloudwatch-anomaly-detector/`. `main.py` coordinates analysis; `cloudwatch.py` retrieves paginated metric data; `detector.py` calculates the baseline; and `slack_notifier.py` builds and optionally sends alerts. The `config`, `examples`, and `tests` directories contain sample settings, synthetic data and mocked tests. The repository has one root CI workflow.
 
-Select a branch in the catalog to read its full problem statement, architecture, prerequisites, usage examples, tests, and security notes.
+## Requirements and setup
 
-## Main branch
+Install Python 3.12 and the pinned dependencies. From `coding-clinic\aws-cloudwatch-anomaly-detector`:
 
-The `main` branch provides this portfolio index. Each lab's source files and detailed instructions remain on its corresponding `problem-N` branch.
+```powershell
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
+python main.py --input examples/anomalous-metrics.json
+python main.py --input examples/normal-metrics.json
+python main.py --input examples/anomalous-metrics.json --output report.json
+ruff check .
+python -m pytest -q
+```
+
+The default without arguments also reads the anomalous synthetic fixture. Offline runs never initialize a Boto3 client or make Slack requests. The fixture reference time is `2026-01-01T02:00:00Z`; timestamps and fictional identifiers are simulated. The example report was generated from that fixture. The normal example produces two NORMAL results; the anomalous example produces one CRITICAL result and one NORMAL result.
+
+## Configuration and detection
+
+Edit `config/settings.json` to set the region, period, lookback, minimum baseline points, thresholds and metric series. Each series defines its namespace, name, statistic, unit, dimensions, anomaly direction and recommended actions. Each series is analyzed separately. The example covers EC2 CPU utilization and Application Load Balancer target response time. Replace fictional resource identifiers with your own only when preparing an authorized live run.
+
+CloudWatch collection uses `GetMetricData`, aligned UTC time windows and the exclusive end time to select completed periods. It follows pagination, sorts timestamps and deduplicates equal timestamps; missing measurements are never replaced by zero. Incomplete CloudWatch results and API errors fail the run. The latest point must be no older than two configured periods relative to the aligned end time. Offline fixtures use their own reference time so results are repeatable.
+
+The latest point is excluded from the baseline. The detector calculates the population standard deviation and `(current - mean) / standard deviation`. For `high`, a positive score is compared with thresholds; `low` uses its inverse; `both` uses its absolute value. The reported Z-score remains signed. Defaults classify scores below 3 as NORMAL, 3 to below 4 as WARNING, and 4 or above as CRITICAL. Thresholds must be positive and critical must exceed warning.
+
+Insufficient baseline points, stale points, and invalid numeric values produce `INSUFFICIENT_DATA`, `STALE_DATA`, or `INVALID_DATA`, not NORMAL. With a constant baseline, a deviation in the configured direction is reported as `CONSTANT_BASELINE_DEVIATION`, with an undefined Z-score. It is included in the report but is not sent to Slack automatically. Review these statuses separately from warning and critical alerts. Statistical thresholds can generate false positives or miss incidents; evaluate seasonality, sample size, missing data and operational context before production use.
+
+## Alerts and future live use
+
+Only WARNING and CRITICAL results produce Slack payloads. The report includes severity, timestamp, metric, dimensions, region, current value, historical mean, standard deviation, signed Z-score, recommended actions and notification status. Recommendations are taken from configuration and never execute remediation.
+
+Future authorized read-only collection:
+
+```powershell
+python main.py --live --output report.json
+```
+
+Future authorized Slack delivery requires live collection and an environment variable:
+
+```powershell
+$env:SLACK_WEBHOOK_URL = "<your Slack incoming webhook URL>"
+python main.py --live --send-alerts --output report.json
+```
+
+Do not place a real webhook in source control or shell history. Use an approved secret manager for production. The notifier accepts HTTPS Slack webhook hosts, verifies TLS by default, uses a timeout, blocks redirects, and does not retry ambiguous failures. It reports errors without printing the webhook URL. `--input` cannot be combined with `--live`, and `--send-alerts` requires `--live`; synthetic fixtures cannot trigger delivery. An anomaly is a successful analysis and returns exit code 0; configuration, collection and delivery failures return nonzero. Insufficient, stale and invalid data appear as explicit report statuses and require operational attention.
+
+## Security and operations
+
+Use temporary AWS credentials or an IAM role with only the read-only `cloudwatch:GetMetricData` permission required for authorized metrics. CloudWatch access may need resource scope `*` where the API does not support resource-level authorization; apply applicable IAM conditions and organization controls. Never put AWS credentials or real Slack URLs in the repository. Reports include resource identifiers and operational details, so store them with appropriate access restrictions. The workflow uses read-only repository permissions and contains no AWS or Slack secrets.
+
+Repeated analysis of identical inputs and settings produces the same results, deduplicates timestamps, and makes no AWS changes. Dry-run execution does not make network calls. Live collection reads CloudWatch; only `--send-alerts` writes to Slack. There is no alert deduplication or persistent notification state: repeated live runs can send repeated alerts. Add durable deduplication and operational monitoring before scheduling frequent production runs.
+
+## CI and limitations
+
+The root GitHub Actions workflow runs Ruff, mocked Pytest tests, JSON validation and both offline examples. It checks that normal results remain NORMAL and the synthetic anomaly remains CRITICAL without sending a notification. It does not authenticate to AWS or Slack. The live API and Slack delivery paths have mocked tests but have not been tested against live services.
