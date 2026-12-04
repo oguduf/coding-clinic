@@ -1,0 +1,6 @@
+kubeconfig_path = "<path-to-kubeconfig>"
+kubeconfig_context = "<kubernetes-context>"
+release_name = "monitoring"
+namespace = "monitoring"
+grafana_admin_existing_secret = "grafana-admin"
+persistence_enabled = false
