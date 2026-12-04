@@ -1,0 +1,43 @@
+name: Problem 21 monitoring validation
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: terraform-kubernetes-monitoring-stack
+    env:
+      HELM_CHART: ${{ github.workspace }}/terraform-kubernetes-monitoring-stack/chart-cache/kube-prometheus-stack-70.4.1.tgz
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: '1.9.8'
+      - uses: azure/setup-helm@v4
+        with:
+          version: v3.17.3
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r requirements-dev.txt
+      - name: Install promtool
+        run: |
+          curl -fsSL -o /tmp/prometheus.tgz https://github.com/prometheus/prometheus/releases/download/v3.3.0/prometheus-3.3.0.linux-amd64.tar.gz
+          tar -xzf /tmp/prometheus.tgz -C /tmp
+          sudo install /tmp/prometheus-3.3.0.linux-amd64/promtool /usr/local/bin/promtool
+      - run: terraform fmt -check -recursive
+      - run: terraform -chdir=examples/basic init -backend=false -input=false
+      - run: terraform -chdir=examples/basic validate
+      - run: |
+          mkdir -p chart-cache
+          helm pull kube-prometheus-stack --repo https://prometheus-community.github.io/helm-charts --version 70.4.1 --destination chart-cache
+          helm lint "$HELM_CHART" -f modules/monitoring/values.yaml -f modules/monitoring/alert-rules.yaml
+          helm template monitoring "$HELM_CHART" --namespace monitoring -f modules/monitoring/values.yaml -f modules/monitoring/alert-rules.yaml > /tmp/monitoring-rendered.yaml
+      - run: python tests/export_rules.py /tmp/clinic-rules.yaml
+      - run: promtool check rules /tmp/clinic-rules.yaml
+      - run: python -m unittest discover -s tests -v
