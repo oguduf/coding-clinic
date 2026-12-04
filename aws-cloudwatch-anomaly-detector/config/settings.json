@@ -1,0 +1,42 @@
+{
+  "region": "us-east-1",
+  "period_seconds": 300,
+  "lookback_minutes": 120,
+  "minimum_baseline_points": 10,
+  "warning_zscore": 3.0,
+  "critical_zscore": 4.0,
+  "metrics": [
+    {
+      "namespace": "AWS/EC2",
+      "metric_name": "CPUUtilization",
+      "statistic": "Average",
+      "unit": "Percent",
+      "dimensions": {
+        "InstanceId": "i-0123456789abcdef0"
+      },
+      "direction": "high",
+      "recommended_actions": [
+        "Review CPU-intensive processes.",
+        "Investigate recent deployments.",
+        "Review application logs.",
+        "Check instance capacity and Auto Scaling policies."
+      ]
+    },
+    {
+      "namespace": "AWS/ApplicationELB",
+      "metric_name": "TargetResponseTime",
+      "statistic": "Average",
+      "unit": "Seconds",
+      "dimensions": {
+        "LoadBalancer": "app/example-alb/0123456789abcdef"
+      },
+      "direction": "high",
+      "recommended_actions": [
+        "Check target group health.",
+        "Investigate backend response times.",
+        "Review application errors.",
+        "Investigate database performance."
+      ]
+    }
+  ]
+}

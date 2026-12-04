@@ -1,4 +1,4 @@
-name: Problem 21 monitoring validation
+name: Problem 22 offline validation
 on:
   push:
     branches: [main]
@@ -10,34 +10,23 @@ jobs:
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: terraform-kubernetes-monitoring-stack
-    env:
-      HELM_CHART: ${{ github.workspace }}/terraform-kubernetes-monitoring-stack/chart-cache/kube-prometheus-stack-70.4.1.tgz
+        working-directory: aws-cloudwatch-anomaly-detector
     steps:
       - uses: actions/checkout@v4
-      - uses: hashicorp/setup-terraform@v3
-        with:
-          terraform_version: '1.9.8'
-      - uses: azure/setup-helm@v4
-        with:
-          version: v3.17.3
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: pip install -r requirements-dev.txt
-      - name: Install promtool
-        run: |
-          curl -fsSL -o /tmp/prometheus.tgz https://github.com/prometheus/prometheus/releases/download/v3.3.0/prometheus-3.3.0.linux-amd64.tar.gz
-          tar -xzf /tmp/prometheus.tgz -C /tmp
-          sudo install /tmp/prometheus-3.3.0.linux-amd64/promtool /usr/local/bin/promtool
-      - run: terraform fmt -check -recursive
-      - run: terraform -chdir=examples/basic init -backend=false -input=false
-      - run: terraform -chdir=examples/basic validate
+          cache: pip
+          cache-dependency-path: aws-cloudwatch-anomaly-detector/requirements.txt
+      - run: python -m pip install -r requirements.txt
+      - run: ruff check .
+      - run: python -m pytest -q
       - run: |
-          mkdir -p chart-cache
-          helm pull kube-prometheus-stack --repo https://prometheus-community.github.io/helm-charts --version 70.4.1 --destination chart-cache
-          helm lint "$HELM_CHART" -f modules/monitoring/values.yaml -f modules/monitoring/alert-rules.yaml
-          helm template monitoring "$HELM_CHART" --namespace monitoring -f modules/monitoring/values.yaml -f modules/monitoring/alert-rules.yaml > /tmp/monitoring-rendered.yaml
-      - run: python tests/export_rules.py /tmp/clinic-rules.yaml
-      - run: promtool check rules /tmp/clinic-rules.yaml
-      - run: python -m unittest discover -s tests -v
+          python -m json.tool config/settings.json > /dev/null
+          python -m json.tool examples/normal-metrics.json > /dev/null
+          python -m json.tool examples/anomalous-metrics.json > /dev/null
+          python -m json.tool examples/alert.example.json > /dev/null
+      - run: |
+          python main.py --input examples/normal-metrics.json --output "$RUNNER_TEMP/normal.json" > /dev/null
+          python main.py --input examples/anomalous-metrics.json --output "$RUNNER_TEMP/anomalous.json" > /dev/null
+          python -c 'import json,os; p=os.environ["RUNNER_TEMP"]; a=json.load(open(p+"/normal.json")); b=json.load(open(p+"/anomalous.json")); assert all(x["status"]=="NORMAL" for x in a["results"]); assert b["results"][0]["status"]=="CRITICAL" and b["results"][0]["notification_status"]=="dry-run"'

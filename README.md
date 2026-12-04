@@ -1,99 +1,75 @@
-# Problem 21: Reusable Kubernetes Monitoring and Alerting Stack
+# Problem 22: Cloud Metric Anomaly Detection and Alerting
 
-This code-only lab provides a reusable Terraform module that installs the official `kube-prometheus-stack` Helm chart on an existing Kubernetes cluster. It standardizes Prometheus, Grafana, Alertmanager, Node Exporter, Kube State Metrics, dashboards and node/pod health alerts.
+This code-only lab analyzes AWS CloudWatch metrics against a recent historical baseline and prepares Slack alerts with predefined troubleshooting actions. It defaults to synthetic offline data and a dry run. No AWS resources are changed and no real Slack notifications are sent during testing.
 
-**Original problem:** Create a Terraform module that deploys Prometheus, Grafana and Alertmanager on EKS, AKS or GKE with dashboards and alerts for node and pod health.
-
-The module is designed for standard Kubernetes and uses EKS as the reference environment. Compatibility with managed clusters has not been tested live. No cluster, Helm release or monitoring resources have been deployed for this lab.
+**Original problem:** Query cloud monitoring metrics, detect anomalies using simple statistical methods, and post alerts with recommended actions. This implementation uses AWS CloudWatch and Slack.
 
 ## Architecture
 
 ```mermaid
 flowchart LR
-  TF[Terraform module] -->|one Helm release| OP[Prometheus Operator]
-  K[Kubernetes workloads and nodes] --> MET[Node Exporter and Kube State Metrics]
-  MET --> P[Prometheus]
-  OP --> P
-  P --> G[Grafana dashboards]
-  P -->|alert rules| A[Alertmanager]
-  A --> D[Discard receiver by default]
+  F[Synthetic fixture] --> A[Metric analysis]
+  C[CloudWatch GetMetricData] -->|explicit live mode| A
+  A --> D[Per-series Z-score]
+  D --> R[JSON report]
+  D --> P[Slack Block Kit payload]
+  P -->|explicit live send| S[Slack incoming webhook]
 ```
 
-Prometheus collects metrics and evaluates alert rules. Grafana queries Prometheus and displays dashboards. Alertmanager groups, routes and deduplicates firing alerts. The default receiver has no integration and discards notifications; no external alert is sent until an operator explicitly configures a receiver.
+The project is in `aws-cloudwatch-anomaly-detector/`. `main.py` coordinates analysis; `cloudwatch.py` retrieves paginated metric data; `detector.py` calculates the baseline; and `slack_notifier.py` builds and optionally sends alerts. The `config`, `examples`, and `tests` directories contain sample settings, synthetic data and mocked tests. The repository has one root CI workflow.
 
-## Project layout
+## Requirements and setup
 
-- `terraform-kubernetes-monitoring-stack/modules/monitoring`: the reusable release, Helm values, seven alert rules and non-sensitive outputs.
-- `terraform-kubernetes-monitoring-stack/examples/basic`: a kubeconfig-based root module for a future deployment.
-- `terraform-kubernetes-monitoring-stack/tests`: offline chart rendering and `promtool` tests.
-- `.github/workflows/ci.yml`: the single repository workflow for Terraform, Helm and alert validation.
-
-The module pins Helm provider 2.17.x and defaults to chart `kube-prometheus-stack` 70.4.1. It creates one Helm release in a configurable namespace. ClusterIP services and disabled persistent storage are the defaults. The child module has no cloud provider configuration.
-
-## Prerequisites and configuration
-
-For local validation, install Terraform 1.6+, Helm 3, Python 3, and `promtool` 3.3.0. Terraform provider and chart downloads require internet access, but no cloud credentials or Kubernetes access. For a future deployment, provide an existing EKS, AKS, GKE or other compatible cluster, authorized Kubernetes access, and enough CPU and memory. Persistent volumes additionally need a compatible StorageClass and CSI driver.
-
-Copy `examples/basic/terraform.tfvars.example` to `terraform.tfvars` and set the local kubeconfig path and context for future use. No credentials are embedded in the module. Configure the module directly to select `release_name`, `namespace`, `chart_version`, `prometheus_retention`, `persistence_enabled`, `storage_class_name`, the three volume sizes, and `grafana_admin_existing_secret`. Defaults are release/namespace `monitoring`, retention `7d`, and persistence off. Release names are limited to 26 characters to keep generated service names predictable.
-
-Before a future install, create the namespace and provision the existing Grafana administrator Secret through an approved secret management process. The Secret must be in the monitoring namespace and contain `admin-user` and `admin-password` keys. The chart refers to that Secret; do not put credential values in Terraform variables, Git, command history or CI logs. The Helm release can use an existing namespace even though `create_namespace` is enabled. Terraform state should still be stored securely and access controlled.
-
-## Dashboards and alerts
-
-Chart 70.4.1 renders the `cluster-total`, `nodes`, `node-rsrc-use`, `k8s-resources-namespace`, `k8s-resources-pod`, `k8s-resources-workload` and `workload-total` dashboard ConfigMaps, among others. Together they cover cluster and node resource use, node filesystem metrics, namespace and pod CPU/memory, and workloads. Grafana provisions Prometheus as its datasource.
-
-| Custom alert | Condition | Duration | Severity |
-| --- | --- | --- | --- |
-| ClinicNodeNotReady | Node Ready condition is false | 5m | critical |
-| ClinicNodeHighCPU | Node CPU exceeds 85% | 10m | warning |
-| ClinicNodeHighMemory | Node available memory indicates usage above 85% | 10m | warning |
-| ClinicNodeDiskPressure | Node reports disk pressure | 5m | critical |
-| ClinicPodCrashLooping | Container is in CrashLoopBackOff | 5m | critical |
-| ClinicPodPending | Pod is Pending | 10m | warning |
-| ClinicDeploymentReplicasUnavailable | Available replicas are fewer than desired | 10m | warning |
-
-The chart's built-in rules remain enabled, so similar built-in alerts can also fire. Review routes and alert grouping before connecting a receiver. The custom rules depend on Node Exporter and Kube State Metrics; missing metrics can prevent an alert from firing.
-
-## Alert routing
-
-The default route groups by namespace and alert name, waits 30 seconds, groups changes every five minutes and repeats after four hours. Critical alerts use a one-hour repeat interval; both severities route to the local discard receiver. For production, supply a separately managed Alertmanager configuration with a real receiver and references to credentials provided by an approved Secret or external secret manager. Do not hardcode Slack webhook URLs or tokens in values or Terraform state. Restrict who can change routes and test delivery in a controlled environment.
-
-## Local validation (PowerShell)
-
-Run from the project directory, `coding-clinic\terraform-kubernetes-monitoring-stack`:
+Install Python 3.12 and the pinned dependencies. From `coding-clinic\aws-cloudwatch-anomaly-detector`:
 
 ```powershell
-python -m pip install -r requirements-dev.txt
-terraform fmt -check -recursive
-terraform -chdir=examples/basic init -backend=false
-terraform -chdir=examples/basic validate
-
-New-Item -ItemType Directory -Force chart-cache | Out-Null
-helm pull kube-prometheus-stack --repo https://prometheus-community.github.io/helm-charts --version 70.4.1 --destination chart-cache
-$env:HELM_CHART = (Resolve-Path chart-cache/kube-prometheus-stack-70.4.1.tgz).Path
-helm lint $env:HELM_CHART -f modules/monitoring/values.yaml -f modules/monitoring/alert-rules.yaml
-helm template monitoring $env:HELM_CHART --namespace monitoring -f modules/monitoring/values.yaml -f modules/monitoring/alert-rules.yaml
-python tests/export_rules.py "$env:TEMP/clinic-rules.yaml"
-promtool check rules "$env:TEMP/clinic-rules.yaml"
-python -m unittest discover -s tests -v
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
+python main.py --input examples/anomalous-metrics.json
+python main.py --input examples/normal-metrics.json
+python main.py --input examples/anomalous-metrics.json --output report.json
+ruff check .
+python -m pytest -q
 ```
 
-The test suite renders the chart locally using the module's default values and alert rules, tests a persistence override, validates all seven rules, and runs synthetic `promtool test rules` cases for node readiness and pod crash loops. Terraform validation does not execute a plan or connect to Kubernetes. CI performs the equivalent checks with pinned Terraform 1.9.8, Helm 3.17.3 and promtool 3.3.0; its temporary rule file is `/tmp/clinic-rules.yaml`.
+The default without arguments also reads the anomalous synthetic fixture. Offline runs never initialize a Boto3 client or make Slack requests. The fixture reference time is `2026-01-01T02:00:00Z`; timestamps and fictional identifiers are simulated. The example report was generated from that fixture. The normal example produces two NORMAL results; the anomalous example produces one CRITICAL result and one NORMAL result.
 
-For future access from an authorized workstation, port-forward the internal services:
+## Configuration and detection
+
+Edit `config/settings.json` to set the region, period, lookback, minimum baseline points, thresholds and metric series. Each series defines its namespace, name, statistic, unit, dimensions, anomaly direction and recommended actions. Each series is analyzed separately. The example covers EC2 CPU utilization and Application Load Balancer target response time. Replace fictional resource identifiers with your own only when preparing an authorized live run.
+
+CloudWatch collection uses `GetMetricData`, aligned UTC time windows and the exclusive end time to select completed periods. It follows pagination, sorts timestamps and deduplicates equal timestamps; missing measurements are never replaced by zero. Incomplete CloudWatch results and API errors fail the run. The latest point must be no older than two configured periods relative to the aligned end time. Offline fixtures use their own reference time so results are repeatable.
+
+The latest point is excluded from the baseline. The detector calculates the population standard deviation and `(current - mean) / standard deviation`. For `high`, a positive score is compared with thresholds; `low` uses its inverse; `both` uses its absolute value. The reported Z-score remains signed. Defaults classify scores below 3 as NORMAL, 3 to below 4 as WARNING, and 4 or above as CRITICAL. Thresholds must be positive and critical must exceed warning.
+
+Insufficient baseline points, stale points, and invalid numeric values produce `INSUFFICIENT_DATA`, `STALE_DATA`, or `INVALID_DATA`, not NORMAL. With a constant baseline, a deviation in the configured direction is reported as `CONSTANT_BASELINE_DEVIATION`, with an undefined Z-score. It is included in the report but is not sent to Slack automatically. Review these statuses separately from warning and critical alerts. Statistical thresholds can generate false positives or miss incidents; evaluate seasonality, sample size, missing data and operational context before production use.
+
+## Alerts and future live use
+
+Only WARNING and CRITICAL results produce Slack payloads. The report includes severity, timestamp, metric, dimensions, region, current value, historical mean, standard deviation, signed Z-score, recommended actions and notification status. Recommendations are taken from configuration and never execute remediation.
+
+Future authorized read-only collection:
 
 ```powershell
-kubectl -n monitoring port-forward svc/monitoring-grafana 3000:80
-kubectl -n monitoring port-forward svc/monitoring-prometheus 9090:9090
-kubectl -n monitoring port-forward svc/monitoring-alertmanager 9093:9093
+python main.py --live --output report.json
 ```
 
-These names use the default release and namespace. The module exports the actual service names for other supported release names. The commands above are documentation only and were not executed.
+Future authorized Slack delivery requires live collection and an environment variable:
 
-## Security, idempotency and limits
+```powershell
+$env:SLACK_WEBHOOK_URL = "<your Slack incoming webhook URL>"
+python main.py --live --send-alerts --output report.json
+```
 
-The monitoring stack needs cluster-wide read access to observe workloads. Node Exporter requires host access for node metrics. The chart is not fully namespace isolated or guaranteed to satisfy restricted Pod Security Standards. ClusterIP does not by itself restrict access from other cluster workloads; use NetworkPolicy, RBAC, TLS, SSO and controlled access paths in production. Protect monitoring data, backups and notification credentials; review resource limits and retention against actual usage. Persistence should use appropriately encrypted storage where required.
+Do not place a real webhook in source control or shell history. Use an approved secret manager for production. The notifier accepts HTTPS Slack webhook hosts, verifies TLS by default, uses a timeout, blocks redirects, and does not retry ambiguous failures. It reports errors without printing the webhook URL. `--input` cannot be combined with `--live`, and `--send-alerts` requires `--live`; synthetic fixtures cannot trigger delivery. An anomaly is a successful analysis and returns exit code 0; configuration, collection and delivery failures return nonzero. Insufficient, stale and invalid data appear as explicit report statuses and require operational attention.
 
-Terraform manages the desired Helm release in state, and Kubernetes controllers reconcile its resources. Stable release and namespace names avoid creating duplicates during unchanged applies. Do not treat this as proof of live idempotency: no apply has been run. Review the pinned chart's upgrade notes and Prometheus Operator CRD lifecycle before upgrades; back up important monitoring configuration and data.
+## Security and operations
 
-EKS, AKS and GKE require an existing cluster and authorized access. Provider-managed control-plane metrics and scrape availability differ, and restrictive admission or network policies may require changes. Validate StorageClass support, alerts and dashboard data in each real environment. This lab has no external alert destination, no HA topology or live operational verification.
+Use temporary AWS credentials or an IAM role with only the read-only `cloudwatch:GetMetricData` permission required for authorized metrics. CloudWatch access may need resource scope `*` where the API does not support resource-level authorization; apply applicable IAM conditions and organization controls. Never put AWS credentials or real Slack URLs in the repository. Reports include resource identifiers and operational details, so store them with appropriate access restrictions. The workflow uses read-only repository permissions and contains no AWS or Slack secrets.
+
+Repeated analysis of identical inputs and settings produces the same results, deduplicates timestamps, and makes no AWS changes. Dry-run execution does not make network calls. Live collection reads CloudWatch; only `--send-alerts` writes to Slack. There is no alert deduplication or persistent notification state: repeated live runs can send repeated alerts. Add durable deduplication and operational monitoring before scheduling frequent production runs.
+
+## CI and limitations
+
+The root GitHub Actions workflow runs Ruff, mocked Pytest tests, JSON validation and both offline examples. It checks that normal results remain NORMAL and the synthetic anomaly remains CRITICAL without sending a notification. It does not authenticate to AWS or Slack. The live API and Slack delivery paths have mocked tests but have not been tested against live services.
