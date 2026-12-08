@@ -1,0 +1,62 @@
+{
+  "groups": [
+    {
+      "name": "business-slo-alerts",
+      "interval": "15s",
+      "rules": [
+        {
+          "alert": "AvailabilityFastBurn",
+          "expr": "(slo:availability:burn_rate1h > 14.4) and (slo:availability:burn_rate5m > 14.4) and (sum(increase(orders_processed_total[5m])) >= 10)",
+          "labels": {
+            "severity": "critical",
+            "slo": "availability"
+          },
+          "annotations": {
+            "summary": "Availability fast burn",
+            "description": "Availability SLO budget is burning rapidly in both windows.",
+            "action": "Investigate application errors, recent deployments, dependencies and logs."
+          }
+        },
+        {
+          "alert": "AvailabilitySlowBurn",
+          "expr": "(slo:availability:burn_rate6h > 6) and (slo:availability:burn_rate30m > 6) and (sum(increase(orders_processed_total[30m])) >= 10)",
+          "labels": {
+            "severity": "warning",
+            "slo": "availability"
+          },
+          "annotations": {
+            "summary": "Availability slow burn",
+            "description": "Availability SLO budget is burning rapidly in both windows.",
+            "action": "Investigate application errors, recent deployments, dependencies and logs."
+          }
+        },
+        {
+          "alert": "LatencyFastBurn",
+          "expr": "(slo:latency:burn_rate1h > 14.4) and (slo:latency:burn_rate5m > 14.4) and (sum(increase(orders_processed_total[5m])) >= 10)",
+          "labels": {
+            "severity": "critical",
+            "slo": "latency"
+          },
+          "annotations": {
+            "summary": "Latency fast burn",
+            "description": "Latency SLO budget is burning rapidly in both windows.",
+            "action": "Investigate slow requests, resource utilization and downstream dependencies."
+          }
+        },
+        {
+          "alert": "LatencySlowBurn",
+          "expr": "(slo:latency:burn_rate6h > 6) and (slo:latency:burn_rate30m > 6) and (sum(increase(orders_processed_total[30m])) >= 10)",
+          "labels": {
+            "severity": "warning",
+            "slo": "latency"
+          },
+          "annotations": {
+            "summary": "Latency slow burn",
+            "description": "Latency SLO budget is burning rapidly in both windows.",
+            "action": "Investigate slow requests, resource utilization and downstream dependencies."
+          }
+        }
+      ]
+    }
+  ]
+}

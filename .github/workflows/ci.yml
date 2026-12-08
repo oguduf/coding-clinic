@@ -1,0 +1,32 @@
+name: Problem 24 SLO validation
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: prometheus-business-metrics-slo
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: prometheus-business-metrics-slo/requirements.txt
+      - run: python -m pip install -r requirements.txt
+      - run: python -m ruff check .
+      - run: python -m pytest -v
+      - name: Install promtool 3.3.0
+        run: |
+          curl -fsSL -o /tmp/prometheus.tgz https://github.com/prometheus/prometheus/releases/download/v3.3.0/prometheus-3.3.0.linux-amd64.tar.gz
+          tar -xzf /tmp/prometheus.tgz -C /tmp
+          sudo install /tmp/prometheus-3.3.0.linux-amd64/promtool /usr/local/bin/promtool
+      - run: promtool check config prometheus/prometheus.yml
+      - run: promtool check rules prometheus/slo-rules.yml prometheus/alert-rules.yml
+      - run: promtool test rules prometheus/rules.test.yml
+      - run: docker compose config --quiet

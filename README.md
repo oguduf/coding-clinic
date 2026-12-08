@@ -1,38 +1,121 @@
-# Coding Clinic
+# Problem 24: Custom Business Metrics and SLO Burn-Rate Alerting
 
-A portfolio of **20 independent, code-only cloud and DevOps labs**. The main branch is the catalog; each implementation and its detailed README are on the corresponding `problem-N` branch.
+This simulated, code-only lab uses a small Flask order service and the Prometheus Python client to measure business transactions. It defines illustrative availability and latency objectives and alerts when the error budget burns too quickly. No real orders, cloud infrastructure, or notification integrations are involved.
 
-The labs cover reusable infrastructure, automation, security, CI/CD, Kubernetes, and platform engineering. They are designed for local validation, mocked tests, and review. **No cloud or Kubernetes resources are provisioned by these labs.** Check each problem README for its prerequisites, validation steps, and any explicitly gated live-use options.
+**Original problem:** Implement a Python or Node.js service that exposes custom business metrics and includes SLI/SLO burn-rate alerting.
 
-## Problem catalog
+Infrastructure health alone does not tell an operator whether customers can successfully complete orders. Business metrics connect operational response to actual transaction success and latency.
 
-| Branch | Lab | What it demonstrates |
+## Architecture
+
+```mermaid
+flowchart LR
+  T[Synthetic requests] --> A[Flask order service]
+  A --> M[Prometheus metrics]
+  M --> P[Prometheus scrape every 15 seconds]
+  P --> R[SLI and burn-rate recording rules]
+  R --> AL[Multi-window alerts]
+  AL --> UI[Local Prometheus Alerts UI]
+```
+
+The project lives in `prometheus-business-metrics-slo/`: `app.py` contains the service; `prometheus/` contains the scrape configuration, recording rules, alerts and synthetic rule tests; `examples/` has an order and bounded traffic generator; `tests/` has Flask tests. Docker Compose is optional. The root `.github/workflows/ci.yml` validates the project without deploying anything.
+
+## Application and metrics
+
+`GET /health` returns a health response. `POST /orders` accepts a synthetic `order_id` and positive finite `amount`; invalid inputs return 400 and are excluded from the SLI. Valid attempts return 200 on success or 500 on a simulated failure. `GET /metrics` exposes Prometheus text format.
+
+| Metric | Type | Meaning |
 | --- | --- | --- |
-| [problem-1](https://github.com/oguduf/coding-clinic/tree/problem-1) | [Enterprise Multi-AZ AWS VPC Terraform Module](https://github.com/oguduf/coding-clinic/tree/problem-1) | Reusable Terraform for multi-AZ public and private subnets, per-AZ NAT, and S3/ECR endpoints, with environment configurations and offline validation. |
-| [problem-2](https://github.com/oguduf/coding-clinic/tree/problem-2) | [Enterprise Linux Security Hardening with Ansible](https://github.com/oguduf/coding-clinic/tree/problem-2) | CIS-aligned baseline automation for Ubuntu and RHEL, including SSH hardening, Fail2ban, and security updates. |
-| [problem-3](https://github.com/oguduf/coding-clinic/tree/problem-3) | [AWS EBS Cost Optimizer](https://github.com/oguduf/coding-clinic/tree/problem-3) | Read-only Python tooling to report unattached EBS volumes by age, estimate storage cost, and create a manual review plan from synthetic fixtures by default. |
-| [problem-4](https://github.com/oguduf/coding-clinic/tree/problem-4) | [Cross-Account IAM Automation: Terraform + Python](https://github.com/oguduf/coding-clinic/tree/problem-4) | Least-privilege CI/CD role assumption across AWS accounts using scoped trust, external IDs, and temporary credentials. |
-| [problem-5](https://github.com/oguduf/coding-clinic/tree/problem-5) | [AWS EBS Snapshot Automation and Retention](https://github.com/oguduf/coding-clinic/tree/problem-5) | Bash and AWS CLI framework to select tagged instances, plan volume snapshots, and evaluate retention with explicit execution safeguards. |
-| [problem-6](https://github.com/oguduf/coding-clinic/tree/problem-6) | [Multi-Architecture Container Security Pipeline](https://github.com/oguduf/coding-clinic/tree/problem-6) | GitHub Actions supply-chain workflow for AMD64/ARM64 builds, vulnerability gates, and controlled image publication and signing by digest. |
-| [problem-7](https://github.com/oguduf/coding-clinic/tree/problem-7) | [Reusable GitHub Actions Semantic Versioning Automation](https://github.com/oguduf/coding-clinic/tree/problem-7) | Composite action that interprets Conventional Commits, calculates a SemVer bump, prepares changelog text, and supports a safe dry-run. |
-| [problem-8](https://github.com/oguduf/coding-clinic/tree/problem-8) | [Terraform Plan Policy Validator](https://github.com/oguduf/coding-clinic/tree/problem-8) | Offline Python validation of Terraform plan JSON for selected S3 public-access controls, required tags, and supplied cost estimates. |
-| [problem-9](https://github.com/oguduf/coding-clinic/tree/problem-9) | [Argo CD ApplicationSet and Kustomize Multi-Cluster GitOps](https://github.com/oguduf/coding-clinic/tree/problem-9) | Shared Kubernetes base with DEV, STAGE, and PROD overlays generated through an Argo CD ApplicationSet. |
-| [problem-10](https://github.com/oguduf/coding-clinic/tree/problem-10) | [Automated Terraform Drift Detection and Cost Monitoring](https://github.com/oguduf/coding-clinic/tree/problem-10) | Scheduled refresh-only drift checks, a separate Infracost estimate, and optional Slack reporting; scheduling is disabled by default. |
-| [problem-11](https://github.com/oguduf/coding-clinic/tree/problem-11) | [Reusable Helm Chart for a 12-Factor Kubernetes Application](https://github.com/oguduf/coding-clinic/tree/problem-11) | Reusable Helm chart with values validation, health checks, resource controls, HPA, PDB, NetworkPolicy, and optional External Secrets integration. |
-| [problem-12](https://github.com/oguduf/coding-clinic/tree/problem-12) | [Python Kubernetes Secret Sync Controller](https://github.com/oguduf/coding-clinic/tree/problem-12) | Kopf controller that watches opted-in ConfigMaps and synchronizes selected values from AWS Secrets Manager into owned Kubernetes Secrets. |
-| [problem-13](https://github.com/oguduf/coding-clinic/tree/problem-13) | [Kubernetes Pod Security and Compliance Auditor](https://github.com/oguduf/coding-clinic/tree/problem-13) | Read-only Python audit of Pod data for privileged containers, hostPath volumes, and missing CPU or memory limits. |
-| [problem-14](https://github.com/oguduf/coding-clinic/tree/problem-14) | [Reusable Kustomize Observability and Security Component](https://github.com/oguduf/coding-clinic/tree/problem-14) | Reusable Kustomize component for metrics and log sidecars, scrape annotations, and baseline container security settings. |
-| [problem-15](https://github.com/oguduf/coding-clinic/tree/problem-15) | [Kubernetes NetworkPolicy Generator](https://github.com/oguduf/coding-clinic/tree/problem-15) | Python generates deterministic ingress and egress policies from YAML service intent, with optional DNS and offline validation. |
-| [problem-16](https://github.com/oguduf/coding-clinic/tree/problem-16) | [Automated AWS IAM MFA Enforcement](https://github.com/oguduf/coding-clinic/tree/problem-16) | Event-driven Lambda checks and attaches an MFA enforcement policy for new IAM users and supports SNS notifications; dry-run by default. |
-| [problem-17](https://github.com/oguduf/coding-clinic/tree/problem-17) | [SSH Key Rotation with Ansible](https://github.com/oguduf/coding-clinic/tree/problem-17) | Staged host and authorized-key rotation with backups, fingerprint approval, SSH validation, inventory updates, and owner reports. |
-| [problem-18](https://github.com/oguduf/coding-clinic/tree/problem-18) | [Automated S3 Security Compliance and Remediation](https://github.com/oguduf/coding-clinic/tree/problem-18) | Terraform, AWS Config, and Lambda evaluate bucket-level Block Public Access settings and support explicitly gated remediation. |
-| [problem-19](https://github.com/oguduf/coding-clinic/tree/problem-19) | [Security Hub Findings Prioritization and Jira Automation](https://github.com/oguduf/coding-clinic/tree/problem-19) | Python filters, deduplicates, and prioritizes findings by severity and asset criticality, with optional Jira issue creation. |
-| [problem-20](https://github.com/oguduf/coding-clinic/tree/problem-20) | [Automated Git Secret Detection and Prevention](https://github.com/oguduf/coding-clinic/tree/problem-20) | Gitleaks and pre-commit detect staged secrets, with GitHub Actions history scanning as a second security gate. |
+| `orders_processed_total{status}` | Counter | Completed valid order attempts by `success` or `failure` |
+| `order_processing_duration_seconds{status}` | Histogram | Duration measured with a monotonic clock for each completed valid attempt |
 
-## Open a lab
+Both labels are initialized to zero before traffic. The histogram includes 0.05, 0.1, 0.25, **0.5**, 1, 2.5 and 5 second buckets plus `+Inf`. Order identifiers and amounts are never metric labels. A single Gunicorn worker avoids multi-process metrics aggregation; its threads share the in-process registry.
 
-Select a branch in the catalog to read its full problem statement, architecture, prerequisites, usage examples, tests, and security notes.
+Simulation is disabled unless `ENABLE_SIMULATION=true`. When enabled, the request field `simulate` accepts `failure` or `slow`; slow sleeps 0.7 seconds. Unknown or disabled modes return 400 without recording an order attempt. Do not use this service for real orders.
 
-## Main branch
+## SLI, SLO and error budget
 
-The `main` branch provides this portfolio index. Each lab's source files and detailed instructions remain on its corresponding `problem-N` branch.
+These targets are examples, not agreements with a customer:
+
+| Objective | Good events / total valid attempts | Target | 30-day error budget |
+| --- | --- | --- | --- |
+| Availability | Successful attempts / all valid attempts | 99.9% | 0.1% |
+| Latency | Successful attempts at or below 500 ms / all valid attempts | 99% | 1% |
+
+Failed orders count as bad for both objectives; successful orders over 500 ms also count as bad for latency. The 30-day remaining budget is `max(0, 1 - observed_bad_ratio / allowed_bad_ratio)`. It reports a fraction between 0 and 1 when the underlying data is consistent. Accurate rolling 30-day reporting requires at least 30 days of retained, continuously scraped history. Before then, `increase` uses available samples and the result is **not** a complete 30-day SLO.
+
+For any analysis window, `burn rate = observed bad-event ratio / allowed bad-event ratio`. A burn rate of 1 consumes budget at the sustainable rate; 14.4 consumes it 14.4 times faster. Recording rules calculate success, error and burn for 5m, 30m, 1h and 6h. They also calculate the rolling 30-day SLI and remaining budget. No-traffic windows return no ratio rather than dividing by zero or reporting healthy.
+
+## Alerts
+
+| Alert | Both windows must exceed | Severity |
+| --- | --- | --- |
+| AvailabilityFastBurn | 14.4 over 1h and 5m | critical |
+| AvailabilitySlowBurn | 6 over 6h and 30m | warning |
+| LatencyFastBurn | 14.4 over 1h and 5m | critical |
+| LatencySlowBurn | 6 over 6h and 30m | warning |
+
+Each alert also requires at least 10 valid attempts in its short window. This basic guard reduces low-volume noise; tune it to the service. Alerts contain investigation guidance and make no changes to infrastructure. Prometheus exposes them in its UI; there is no Alertmanager or notification configuration in this lab. A small sample of traffic will not necessarily trigger a multi-window alert immediately. Prometheus `rate` and `increase` use available samples, so a newly started server does not establish full long-window history immediately; treat early long-window results with care.
+
+## Run locally on Windows
+
+From `coding-clinic\prometheus-business-metrics-slo`:
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
+python -m ruff check .
+python -m pytest -v
+```
+
+Run the service without containers using `python app.py`, or use Docker Compose:
+
+```powershell
+docker compose config --quiet
+docker compose up --build -d
+```
+
+The app is at http://localhost:8000/health, metrics at http://localhost:8000/metrics, Prometheus at http://localhost:9090 and alerts at http://localhost:9090/alerts. Ports are bound to localhost. Prometheus uses a named volume and 31-day retention; actual retention also depends on disk capacity.
+
+Example synthetic order:
+
+```powershell
+Invoke-RestMethod -Method Post -Uri http://localhost:8000/orders -ContentType 'application/json' -Body (Get-Content examples/order.json -Raw)
+python examples/generate_traffic.py --scenario normal --count 100
+```
+
+To test errors or slow orders with Compose, set `$env:ENABLE_SIMULATION = "true"` **before** starting the services, then run:
+
+```powershell
+python examples/generate_traffic.py --scenario errors --count 100
+python examples/generate_traffic.py --scenario slow --count 100
+```
+
+The generator permits only localhost HTTP targets, refuses redirects, and limits requests to 1–1000. The slow scenario takes at least 0.7 seconds per request. Example Prometheus queries:
+
+```promql
+slo:availability:success_ratio_rate5m
+slo:latency:burn_rate1h
+slo:availability:error_budget_remaining_30d
+```
+
+Stop the local services with `docker compose down`. Adding `--volumes` deletes the named volume and all stored Prometheus history.
+
+## Validation and CI
+
+Install Prometheus **promtool 3.3.0** and run the same commands used by CI:
+
+```powershell
+promtool check config prometheus/prometheus.yml
+promtool check rules prometheus/slo-rules.yml prometheus/alert-rules.yml
+promtool test rules prometheus/rules.test.yml
+```
+
+The synthetic rule tests cover healthy traffic, fast and slow burns for both objectives, a short-only spike, no traffic, low volume and recording-rule calculations. Flask tests use isolated registries and mocked time for the slow case. The GitHub Actions workflow runs Ruff, Pytest, promtool checks and rule tests, and `docker compose config --quiet`; it uses read-only repository permissions and does not start containers or send notifications.
+
+## Security, idempotency and limitations
+
+Metrics do not contain customer information or unbounded IDs. Restrict the metrics endpoint in a real deployment; localhost bindings are for this lab. The container runs as a non-root user, simulation is off by default, dependencies and image versions are pinned, and no credentials are required.
+
+Health and metrics reads do not create orders. Configuration checks do not modify infrastructure; Compose manages its local services declaratively. Counters reset when the process restarts; PromQL `rate` and `increase` account for observed resets, but gaps and missing history still matter. Repeated POSTs are separate attempts: the service has no database, transaction deduplication or exactly-once order processing. The Flask development server is for local exploration only, and the single-worker Compose service is a teaching setup, not a highly available production deployment.

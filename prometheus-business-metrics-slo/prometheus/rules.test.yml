@@ -1,0 +1,389 @@
+{
+  "rule_files": [
+    "slo-rules.yml",
+    "alert-rules.yml"
+  ],
+  "evaluation_interval": "1m",
+  "tests": [
+    {
+      "name": "healthy traffic",
+      "interval": "1m",
+      "input_series": [
+        {
+          "series": "orders_processed_total{status=\"success\"}",
+          "values": "0+100x420"
+        },
+        {
+          "series": "orders_processed_total{status=\"failure\"}",
+          "values": "0x420"
+        },
+        {
+          "series": "order_processing_duration_seconds_bucket{status=\"success\",le=\"0.5\"}",
+          "values": "0+100x420"
+        }
+      ],
+      "alert_rule_test": [
+        {
+          "eval_time": "7h",
+          "alertname": "AvailabilityFastBurn",
+          "exp_alerts": []
+        },
+        {
+          "eval_time": "7h",
+          "alertname": "AvailabilitySlowBurn",
+          "exp_alerts": []
+        },
+        {
+          "eval_time": "7h",
+          "alertname": "LatencyFastBurn",
+          "exp_alerts": []
+        },
+        {
+          "eval_time": "7h",
+          "alertname": "LatencySlowBurn",
+          "exp_alerts": []
+        }
+      ],
+      "promql_expr_test": [
+        {
+          "expr": "slo:availability:success_ratio_rate5m",
+          "eval_time": "7h",
+          "exp_samples": [
+            {
+              "labels": "slo:availability:success_ratio_rate5m{}",
+              "value": 1
+            }
+          ]
+        },
+        {
+          "expr": "slo:latency:success_ratio_rate5m",
+          "eval_time": "7h",
+          "exp_samples": [
+            {
+              "labels": "slo:latency:success_ratio_rate5m{}",
+              "value": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "availability fast burn",
+      "interval": "1m",
+      "input_series": [
+        {
+          "series": "orders_processed_total{status=\"success\"}",
+          "values": "0+980x420"
+        },
+        {
+          "series": "orders_processed_total{status=\"failure\"}",
+          "values": "0+20x420"
+        },
+        {
+          "series": "order_processing_duration_seconds_bucket{status=\"success\",le=\"0.5\"}",
+          "values": "0+980x420"
+        }
+      ],
+      "alert_rule_test": [
+        {
+          "eval_time": "7h",
+          "alertname": "AvailabilityFastBurn",
+          "exp_alerts": [
+            {
+              "exp_labels": {
+                "severity": "critical",
+                "slo": "availability"
+              },
+              "exp_annotations": {
+                "summary": "Availability fast burn",
+                "description": "Availability SLO budget is burning rapidly in both windows.",
+                "action": "Investigate application errors, recent deployments, dependencies and logs."
+              }
+            }
+          ]
+        }
+      ],
+      "promql_expr_test": [
+        {
+          "expr": "abs(slo:availability:burn_rate5m - 20) < bool 0.000000001",
+          "eval_time": "7h",
+          "exp_samples": [
+            {
+              "labels": "{}",
+              "value": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "availability slow only",
+      "interval": "1m",
+      "input_series": [
+        {
+          "series": "orders_processed_total{status=\"success\"}",
+          "values": "0+990x420"
+        },
+        {
+          "series": "orders_processed_total{status=\"failure\"}",
+          "values": "0+10x420"
+        },
+        {
+          "series": "order_processing_duration_seconds_bucket{status=\"success\",le=\"0.5\"}",
+          "values": "0+990x420"
+        }
+      ],
+      "alert_rule_test": [
+        {
+          "eval_time": "7h",
+          "alertname": "AvailabilitySlowBurn",
+          "exp_alerts": [
+            {
+              "exp_labels": {
+                "severity": "warning",
+                "slo": "availability"
+              },
+              "exp_annotations": {
+                "summary": "Availability slow burn",
+                "description": "Availability SLO budget is burning rapidly in both windows.",
+                "action": "Investigate application errors, recent deployments, dependencies and logs."
+              }
+            }
+          ]
+        },
+        {
+          "eval_time": "7h",
+          "alertname": "AvailabilityFastBurn",
+          "exp_alerts": []
+        }
+      ],
+      "promql_expr_test": [
+        {
+          "expr": "abs(slo:availability:success_ratio_30d - 0.99) < bool 0.000000001",
+          "eval_time": "7h",
+          "exp_samples": [
+            {
+              "labels": "{}",
+              "value": 1
+            }
+          ]
+        },
+        {
+          "expr": "slo:availability:error_budget_remaining_30d",
+          "eval_time": "7h",
+          "exp_samples": [
+            {
+              "labels": "slo:availability:error_budget_remaining_30d{}",
+              "value": 0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "latency fast burn",
+      "interval": "1m",
+      "input_series": [
+        {
+          "series": "orders_processed_total{status=\"success\"}",
+          "values": "0+1000x420"
+        },
+        {
+          "series": "orders_processed_total{status=\"failure\"}",
+          "values": "0x420"
+        },
+        {
+          "series": "order_processing_duration_seconds_bucket{status=\"success\",le=\"0.5\"}",
+          "values": "0+800x420"
+        }
+      ],
+      "alert_rule_test": [
+        {
+          "eval_time": "7h",
+          "alertname": "LatencyFastBurn",
+          "exp_alerts": [
+            {
+              "exp_labels": {
+                "severity": "critical",
+                "slo": "latency"
+              },
+              "exp_annotations": {
+                "summary": "Latency fast burn",
+                "description": "Latency SLO budget is burning rapidly in both windows.",
+                "action": "Investigate slow requests, resource utilization and downstream dependencies."
+              }
+            }
+          ]
+        }
+      ],
+      "promql_expr_test": [
+        {
+          "expr": "abs(slo:latency:burn_rate5m - 20) < bool 0.000000001",
+          "eval_time": "7h",
+          "exp_samples": [
+            {
+              "labels": "{}",
+              "value": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "latency slow only",
+      "interval": "1m",
+      "input_series": [
+        {
+          "series": "orders_processed_total{status=\"success\"}",
+          "values": "0+1000x420"
+        },
+        {
+          "series": "orders_processed_total{status=\"failure\"}",
+          "values": "0x420"
+        },
+        {
+          "series": "order_processing_duration_seconds_bucket{status=\"success\",le=\"0.5\"}",
+          "values": "0+900x420"
+        }
+      ],
+      "alert_rule_test": [
+        {
+          "eval_time": "7h",
+          "alertname": "LatencySlowBurn",
+          "exp_alerts": [
+            {
+              "exp_labels": {
+                "severity": "warning",
+                "slo": "latency"
+              },
+              "exp_annotations": {
+                "summary": "Latency slow burn",
+                "description": "Latency SLO budget is burning rapidly in both windows.",
+                "action": "Investigate slow requests, resource utilization and downstream dependencies."
+              }
+            }
+          ]
+        },
+        {
+          "eval_time": "7h",
+          "alertname": "LatencyFastBurn",
+          "exp_alerts": []
+        }
+      ]
+    },
+    {
+      "name": "short spike without long breach",
+      "interval": "1m",
+      "input_series": [
+        {
+          "series": "orders_processed_total{status=\"success\"}",
+          "values": "0+100x70"
+        },
+        {
+          "series": "orders_processed_total{status=\"failure\"}",
+          "values": "0x60 0+10x10"
+        },
+        {
+          "series": "order_processing_duration_seconds_bucket{status=\"success\",le=\"0.5\"}",
+          "values": "0+100x70"
+        }
+      ],
+      "alert_rule_test": [
+        {
+          "eval_time": "65m",
+          "alertname": "AvailabilityFastBurn",
+          "exp_alerts": []
+        }
+      ],
+      "promql_expr_test": [
+        {
+          "expr": "slo:availability:burn_rate5m > bool 14.4",
+          "eval_time": "65m",
+          "exp_samples": [
+            {
+              "labels": "{}",
+              "value": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "no traffic",
+      "interval": "1m",
+      "input_series": [
+        {
+          "series": "orders_processed_total{status=\"success\"}",
+          "values": "0x420"
+        },
+        {
+          "series": "orders_processed_total{status=\"failure\"}",
+          "values": "0x420"
+        },
+        {
+          "series": "order_processing_duration_seconds_bucket{status=\"success\",le=\"0.5\"}",
+          "values": "0x420"
+        }
+      ],
+      "alert_rule_test": [
+        {
+          "eval_time": "7h",
+          "alertname": "AvailabilityFastBurn",
+          "exp_alerts": []
+        },
+        {
+          "eval_time": "7h",
+          "alertname": "AvailabilitySlowBurn",
+          "exp_alerts": []
+        },
+        {
+          "eval_time": "7h",
+          "alertname": "LatencyFastBurn",
+          "exp_alerts": []
+        },
+        {
+          "eval_time": "7h",
+          "alertname": "LatencySlowBurn",
+          "exp_alerts": []
+        }
+      ],
+      "promql_expr_test": [
+        {
+          "expr": "slo:availability:success_ratio_rate5m",
+          "eval_time": "7h",
+          "exp_samples": []
+        },
+        {
+          "expr": "slo:latency:burn_rate5m",
+          "eval_time": "7h",
+          "exp_samples": []
+        }
+      ]
+    },
+    {
+      "name": "low volume suppresses alerts",
+      "interval": "1m",
+      "input_series": [
+        {
+          "series": "orders_processed_total{status=\"success\"}",
+          "values": "0+0.1x420"
+        },
+        {
+          "series": "orders_processed_total{status=\"failure\"}",
+          "values": "0+0.1x420"
+        },
+        {
+          "series": "order_processing_duration_seconds_bucket{status=\"success\",le=\"0.5\"}",
+          "values": "0+0.1x420"
+        }
+      ],
+      "alert_rule_test": [
+        {
+          "eval_time": "7h",
+          "alertname": "AvailabilityFastBurn",
+          "exp_alerts": []
+        }
+      ]
+    }
+  ]
+}
