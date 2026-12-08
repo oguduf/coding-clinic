@@ -1,0 +1,118 @@
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: fluent-bit
+  namespace: logging
+  labels:
+    app: fluent-bit
+spec:
+  selector:
+    matchLabels:
+      app: fluent-bit
+  updateStrategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 1
+  template:
+    metadata:
+      labels:
+        app: fluent-bit
+    spec:
+      serviceAccountName: fluent-bit
+      nodeSelector:
+        kubernetes.io/os: linux
+      terminationGracePeriodSeconds: 45
+      containers:
+        - name: fluent-bit
+          image: cr.fluentbit.io/fluent/fluent-bit:4.2.3
+          imagePullPolicy: IfNotPresent
+          args: ["-c", "/fluent-bit/config/fluent-bit.conf"]
+          securityContext:
+            privileged: false
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            runAsUser: 0
+            capabilities:
+              drop: [ALL]
+            seccompProfile:
+              type: RuntimeDefault
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+          ports:
+            - name: health
+              containerPort: 2020
+              protocol: TCP
+          livenessProbe:
+            httpGet:
+              path: /
+              port: health
+            initialDelaySeconds: 20
+            periodSeconds: 15
+          readinessProbe:
+            httpGet:
+              path: /api/v1/health
+              port: health
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          env:
+            - name: ES_HOST
+              value: elasticsearch.example.invalid
+            - name: ES_PORT
+              value: "9200"
+            - name: ES_USER
+              valueFrom:
+                secretKeyRef:
+                  name: fluent-bit-backends
+                  key: elasticsearch-username
+                  optional: true
+            - name: ES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: fluent-bit-backends
+                  key: elasticsearch-password
+                  optional: true
+            - name: SPLUNK_HOST
+              value: splunk.example.invalid
+            - name: SPLUNK_PORT
+              value: "8088"
+            - name: SPLUNK_HEC_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: fluent-bit-backends
+                  key: splunk-hec-token
+                  optional: true
+            - name: S3_BUCKET
+              value: example-bucket-change-before-use
+            - name: AWS_REGION
+              value: us-east-1
+          volumeMounts:
+            - name: config
+              mountPath: /fluent-bit/config
+              readOnly: true
+            - name: varlog
+              mountPath: /var/log
+              readOnly: true
+            - name: state
+              mountPath: /var/lib/fluent-bit
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: config
+          configMap:
+            name: fluent-bit-config
+        - name: varlog
+          hostPath:
+            path: /var/log
+            type: Directory
+        - name: state
+          hostPath:
+            path: /var/lib/fluent-bit
+            type: DirectoryOrCreate
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi

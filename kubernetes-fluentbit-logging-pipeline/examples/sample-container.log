@@ -1,0 +1,4 @@
+2026-01-01T10:30:00.000000000Z stdout F {"level":"INFO","message":"Request completed","status":200}
+2026-01-01T10:31:00.000000000Z stdout F {"level":"WARN","message":"Retrying request"}
+2026-01-01T10:32:00.000000000Z stderr F {"level":"ERROR","message":"Database connection timeout"}
+2026-01-01T10:33:00.000000000Z stdout F Example plain text application log
