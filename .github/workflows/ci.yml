@@ -1,0 +1,57 @@
+name: Problem 23 logging validation
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: kubernetes-fluentbit-logging-pipeline
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: kubernetes-fluentbit-logging-pipeline/requirements-dev.txt
+      - uses: azure/setup-kubectl@v4
+        with:
+          version: 'v1.31.4'
+      - run: python -m pip install -r requirements-dev.txt
+      - run: ruff check .
+      - run: yamllint -c .yamllint kubernetes examples/secret.example.yaml ../.github/workflows/ci.yml
+      - run: kubectl kustomize kubernetes > /tmp/p23-rendered.yaml
+      - name: Validate stdout configuration
+        run: |
+          docker run --rm --network none \
+            -v "$PWD/kubernetes/config:/fluent-bit/config:ro" \
+            cr.fluentbit.io/fluent/fluent-bit:4.2.3 \
+            --dry-run -c /fluent-bit/config/fluent-bit.conf
+      - name: Validate example output plugin configuration
+        run: |
+          tmpdir=$(mktemp -d)
+          trap 'rm -rf "$tmpdir"' EXIT
+          cp kubernetes/config/*.conf "$tmpdir/"
+          cp examples/outputs-multi-backend.conf "$tmpdir/outputs.conf"
+          docker run --rm --network none \
+            -e ES_HOST=example.invalid -e ES_PORT=9200 -e ES_USER=example -e ES_PASSWORD=example \
+            -e SPLUNK_HOST=example.invalid -e SPLUNK_PORT=8088 -e SPLUNK_HEC_TOKEN=example \
+            -e S3_BUCKET=example-dry-run-bucket -e AWS_REGION=us-east-1 \
+            -v "$tmpdir:/fluent-bit/config:ro" \
+            cr.fluentbit.io/fluent/fluent-bit:4.2.3 \
+            --dry-run -c /fluent-bit/config/fluent-bit.conf
+      - run: python -m unittest discover -s tests -v
+      - name: Local synthetic stdout smoke test
+        run: |
+          cid=$(docker run -d --network none \
+            -v "$PWD/examples:/sample:ro" \
+            cr.fluentbit.io/fluent/fluent-bit:4.2.3 -c /sample/smoke.conf)
+          trap 'docker rm -f "$cid" >/dev/null 2>&1 || true' EXIT
+          sleep 8
+          docker logs "$cid" > /tmp/p23-smoke.log 2>&1
+          cat /tmp/p23-smoke.log
+          grep -q 'Request completed' /tmp/p23-smoke.log

@@ -1,38 +1,103 @@
-# Coding Clinic
+# Problem 23: Reusable Kubernetes Centralized Logging Pipeline
 
-A portfolio of **20 independent, code-only cloud and DevOps labs**. The main branch is the catalog; each implementation and its detailed README are on the corresponding `problem-N` branch.
+This code-only lab uses Fluent Bit 4.2.3 as a Kubernetes DaemonSet to collect container logs, enrich them with Kubernetes metadata, and route them to configurable destinations. The default output is stdout. No Kubernetes resources or external logging backends have been deployed.
 
-The labs cover reusable infrastructure, automation, security, CI/CD, Kubernetes, and platform engineering. They are designed for local validation, mocked tests, and review. **No cloud or Kubernetes resources are provisioned by these labs.** Check each problem README for its prerequisites, validation steps, and any explicitly gated live-use options.
+**Original problem:** Build a reusable Fluent Bit or Fluentd configuration that collects container logs, adds Kubernetes metadata, and routes records to Elasticsearch, S3, and Splunk.
 
-## Problem catalog
+Distributed workloads write logs on multiple nodes. A node-level collector gives operators a consistent way to collect and enrich those logs before delivering them to chosen backends.
 
-| Branch | Lab | What it demonstrates |
-| --- | --- | --- |
-| [problem-1](https://github.com/oguduf/coding-clinic/tree/problem-1) | [Enterprise Multi-AZ AWS VPC Terraform Module](https://github.com/oguduf/coding-clinic/tree/problem-1) | Reusable Terraform for multi-AZ public and private subnets, per-AZ NAT, and S3/ECR endpoints, with environment configurations and offline validation. |
-| [problem-2](https://github.com/oguduf/coding-clinic/tree/problem-2) | [Enterprise Linux Security Hardening with Ansible](https://github.com/oguduf/coding-clinic/tree/problem-2) | CIS-aligned baseline automation for Ubuntu and RHEL, including SSH hardening, Fail2ban, and security updates. |
-| [problem-3](https://github.com/oguduf/coding-clinic/tree/problem-3) | [AWS EBS Cost Optimizer](https://github.com/oguduf/coding-clinic/tree/problem-3) | Read-only Python tooling to report unattached EBS volumes by age, estimate storage cost, and create a manual review plan from synthetic fixtures by default. |
-| [problem-4](https://github.com/oguduf/coding-clinic/tree/problem-4) | [Cross-Account IAM Automation: Terraform + Python](https://github.com/oguduf/coding-clinic/tree/problem-4) | Least-privilege CI/CD role assumption across AWS accounts using scoped trust, external IDs, and temporary credentials. |
-| [problem-5](https://github.com/oguduf/coding-clinic/tree/problem-5) | [AWS EBS Snapshot Automation and Retention](https://github.com/oguduf/coding-clinic/tree/problem-5) | Bash and AWS CLI framework to select tagged instances, plan volume snapshots, and evaluate retention with explicit execution safeguards. |
-| [problem-6](https://github.com/oguduf/coding-clinic/tree/problem-6) | [Multi-Architecture Container Security Pipeline](https://github.com/oguduf/coding-clinic/tree/problem-6) | GitHub Actions supply-chain workflow for AMD64/ARM64 builds, vulnerability gates, and controlled image publication and signing by digest. |
-| [problem-7](https://github.com/oguduf/coding-clinic/tree/problem-7) | [Reusable GitHub Actions Semantic Versioning Automation](https://github.com/oguduf/coding-clinic/tree/problem-7) | Composite action that interprets Conventional Commits, calculates a SemVer bump, prepares changelog text, and supports a safe dry-run. |
-| [problem-8](https://github.com/oguduf/coding-clinic/tree/problem-8) | [Terraform Plan Policy Validator](https://github.com/oguduf/coding-clinic/tree/problem-8) | Offline Python validation of Terraform plan JSON for selected S3 public-access controls, required tags, and supplied cost estimates. |
-| [problem-9](https://github.com/oguduf/coding-clinic/tree/problem-9) | [Argo CD ApplicationSet and Kustomize Multi-Cluster GitOps](https://github.com/oguduf/coding-clinic/tree/problem-9) | Shared Kubernetes base with DEV, STAGE, and PROD overlays generated through an Argo CD ApplicationSet. |
-| [problem-10](https://github.com/oguduf/coding-clinic/tree/problem-10) | [Automated Terraform Drift Detection and Cost Monitoring](https://github.com/oguduf/coding-clinic/tree/problem-10) | Scheduled refresh-only drift checks, a separate Infracost estimate, and optional Slack reporting; scheduling is disabled by default. |
-| [problem-11](https://github.com/oguduf/coding-clinic/tree/problem-11) | [Reusable Helm Chart for a 12-Factor Kubernetes Application](https://github.com/oguduf/coding-clinic/tree/problem-11) | Reusable Helm chart with values validation, health checks, resource controls, HPA, PDB, NetworkPolicy, and optional External Secrets integration. |
-| [problem-12](https://github.com/oguduf/coding-clinic/tree/problem-12) | [Python Kubernetes Secret Sync Controller](https://github.com/oguduf/coding-clinic/tree/problem-12) | Kopf controller that watches opted-in ConfigMaps and synchronizes selected values from AWS Secrets Manager into owned Kubernetes Secrets. |
-| [problem-13](https://github.com/oguduf/coding-clinic/tree/problem-13) | [Kubernetes Pod Security and Compliance Auditor](https://github.com/oguduf/coding-clinic/tree/problem-13) | Read-only Python audit of Pod data for privileged containers, hostPath volumes, and missing CPU or memory limits. |
-| [problem-14](https://github.com/oguduf/coding-clinic/tree/problem-14) | [Reusable Kustomize Observability and Security Component](https://github.com/oguduf/coding-clinic/tree/problem-14) | Reusable Kustomize component for metrics and log sidecars, scrape annotations, and baseline container security settings. |
-| [problem-15](https://github.com/oguduf/coding-clinic/tree/problem-15) | [Kubernetes NetworkPolicy Generator](https://github.com/oguduf/coding-clinic/tree/problem-15) | Python generates deterministic ingress and egress policies from YAML service intent, with optional DNS and offline validation. |
-| [problem-16](https://github.com/oguduf/coding-clinic/tree/problem-16) | [Automated AWS IAM MFA Enforcement](https://github.com/oguduf/coding-clinic/tree/problem-16) | Event-driven Lambda checks and attaches an MFA enforcement policy for new IAM users and supports SNS notifications; dry-run by default. |
-| [problem-17](https://github.com/oguduf/coding-clinic/tree/problem-17) | [SSH Key Rotation with Ansible](https://github.com/oguduf/coding-clinic/tree/problem-17) | Staged host and authorized-key rotation with backups, fingerprint approval, SSH validation, inventory updates, and owner reports. |
-| [problem-18](https://github.com/oguduf/coding-clinic/tree/problem-18) | [Automated S3 Security Compliance and Remediation](https://github.com/oguduf/coding-clinic/tree/problem-18) | Terraform, AWS Config, and Lambda evaluate bucket-level Block Public Access settings and support explicitly gated remediation. |
-| [problem-19](https://github.com/oguduf/coding-clinic/tree/problem-19) | [Security Hub Findings Prioritization and Jira Automation](https://github.com/oguduf/coding-clinic/tree/problem-19) | Python filters, deduplicates, and prioritizes findings by severity and asset criticality, with optional Jira issue creation. |
-| [problem-20](https://github.com/oguduf/coding-clinic/tree/problem-20) | [Automated Git Secret Detection and Prevention](https://github.com/oguduf/coding-clinic/tree/problem-20) | Gitleaks and pre-commit detect staged secrets, with GitHub Actions history scanning as a second security gate. |
+## Architecture
 
-## Open a lab
+```mermaid
+flowchart LR
+  L[Container logs on each Linux node] --> T[Fluent Bit Tail input]
+  T --> K[Kubernetes metadata filter]
+  K --> B[Node-local filesystem buffer]
+  B --> O[stdout by default]
+  B -. Optional fan-out .-> E[Elasticsearch]
+  B -. Optional fan-out .-> S[S3]
+  B -. Optional fan-out .-> H[Splunk HEC]
+```
 
-Select a branch in the catalog to read its full problem statement, architecture, prerequisites, usage examples, tests, and security notes.
+## Project layout
 
-## Main branch
+The implementation is in `kubernetes-fluentbit-logging-pipeline/`:
 
-The `main` branch provides this portfolio index. Each lab's source files and detailed instructions remain on its corresponding `problem-N` branch.
+- `kubernetes/`: Namespace, ServiceAccount, read-only pod metadata RBAC, DaemonSet and Kustomize base.
+- `kubernetes/config/`: service, Tail input, Kubernetes filter, stdout output and parser notes.
+- `examples/`: synthetic logs, an illustrative enriched record, optional multi-backend configuration and placeholder Secret.
+- `tests/`: offline YAML, RBAC, routing and Kustomize tests.
+- The root `.github/workflows/ci.yml` runs the validation workflow.
+
+## Collection and enrichment
+
+Kustomize packages the configuration into a generated ConfigMap. Its hash changes when configuration changes, updating the DaemonSet pod template and triggering a rolling update. The DaemonSet selects Linux nodes, reads `/var/log` through a read-only mount, and uses a dedicated node-local directory for the Tail SQLite offset database and filesystem chunks. It excludes its own Fluent Bit container logs to prevent recursive stdout collection.
+
+The Tail input reads `/var/log/containers/*.log`, tracks file offsets, observes rotations, skips oversized physical lines and uses Fluent Bit's built-in `docker, cri` multiline parsers. The Kubernetes filter uses the matching tag prefix to retrieve pod metadata, including pod, namespace, container, node and pod labels. It merges JSON application logs while retaining the original `log` field; unstructured messages remain readable. Pod annotations, namespace metadata and pod-controlled parser/exclusion overrides are disabled.
+
+The example enriched record in `examples/enriched-log.example.json` is **synthetic**. Its `kubernetes` object illustrates the intended result; it was not produced by a live Kubernetes API test. CRI and Docker parsing is configured, but actual log paths vary. In particular, a Docker installation may resolve a `/var/log/containers` symlink to a target under `/var/lib/docker/containers`, outside the mounted `/var/log`; such a cluster needs a separately reviewed read-only mount for its actual log targets.
+
+## Outputs and routing
+
+`kubernetes/config/outputs.conf` contains only stdout. The separate `examples/outputs-multi-backend.conf` demonstrates fan-out: every `kube.*` record is routed to all three configured output sections:
+
+- Elasticsearch uses TLS verification, environment-based HTTP authentication and a `kubernetes-logs` index prefix.
+- S3 uses the built-in output plugin, gzip, a time/UUID key under `kubernetes/logs/`, upload thresholds and its own bounded local `store_dir`.
+- Splunk uses TLS verification and an environment-provided HEC token.
+
+For a future deployment, review and replace the placeholder endpoint, bucket and region environment values in the DaemonSet; provision Elasticsearch and Splunk values through the optional Secret references or an approved external secret manager; grant S3 access through a scoped workload identity or temporary credentials. Replace `kubernetes/config/outputs.conf` with a reviewed copy of the example before rendering. Do not commit real passwords, tokens or AWS keys. Remove unwanted output sections or change `Match` rules for selective routing. No external output is enabled by default.
+
+## Buffering, security and limits
+
+The Tail database and filesystem buffer use `/var/lib/fluent-bit` on each node, so offsets and queued chunks can survive an agent pod restart on that same node. Each external output's logical queue has a configured limit; S3 separately limits its own upload directory. Reaching a limit can discard old data. Monitor actual disk usage and reserve capacity: these are application buffer limits, not a filesystem quota. Node replacement, rotation, backend outages, retries, crashes and buffer exhaustion can cause lost or duplicated logs. Delivery is not guaranteed or exactly once.
+
+The collector runs as root because access to node log files depends on host ownership and permissions; it drops Linux capabilities, disables privilege escalation and privileged mode, and uses a read-only root filesystem. Review whether your runtime's permissions allow a non-root alternative. It reads logs across workloads and needs careful access controls. The ClusterRole grants read-only pod `get` access for enrichment, not Secrets access. Optional backend credentials use Kubernetes Secret references; scope their access and use a secret manager. Encrypt backend connections, restrict network access, set backend retention and access policies, and avoid passwords, tokens or sensitive personal information in application logs.
+
+The health endpoint listens on the pod network for kubelet probes; there is no public Service. Restrict pod-network access where needed. `Skip_Long_Lines` applies to physical lines; multiline records can exceed the configured buffer size. Filesystem buffering does not guarantee a hard host-disk ceiling. Monitor lag, retry rates, storage pressure and output failures in production.
+
+## Local validation (PowerShell)
+
+From `coding-clinic\kubernetes-fluentbit-logging-pipeline`:
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -r requirements-dev.txt
+ruff check .
+yamllint -c .yamllint kubernetes examples/secret.example.yaml
+kubectl kustomize kubernetes
+python -m unittest discover -s tests -v
+```
+
+Kustomize rendering is local and requires no cluster credentials. Tests inspect rendered RBAC, mounts, resource limits, routing and sample files; they do not prove live metadata enrichment or delivery.
+
+The GitHub Actions workflow additionally runs the pinned Fluent Bit image with no network for full configuration validation:
+
+```bash
+docker run --rm --network none \
+  -v "$PWD/kubernetes/config:/fluent-bit/config:ro" \
+  cr.fluentbit.io/fluent/fluent-bit:4.2.3 \
+  --dry-run -c /fluent-bit/config/fluent-bit.conf
+```
+
+CI also copies the optional output example into a temporary configuration directory and validates it with placeholder environment variables and `--network none`. Its local smoke test uses only synthetic data and stdout:
+
+```bash
+cid=$(docker run -d --network none -v "$PWD/examples:/sample:ro" \
+  cr.fluentbit.io/fluent/fluent-bit:4.2.3 -c /sample/smoke.conf)
+sleep 8
+docker logs "$cid"
+docker rm -f "$cid"
+```
+
+No cloud credentials, Kubernetes connection or external backend is required by CI. CI's smoke test also checks that the output contains `Request completed`. The smoke configuration deliberately omits the Kubernetes filter and does not validate cluster metadata access.
+
+## Idempotency and future use
+
+Kubernetes declaratively manages the DaemonSet, so applying unchanged manifests should retain a single DaemonSet. Kustomize's generated ConfigMap name changes with its contents; the pod template reference changes and initiates a rolling update. Offset tracking reduces rereading, but retries can duplicate records. Live rollout and idempotency have not been tested.
+
+Before using this on a cluster, verify the pinned image and plugin settings, kubelet probe behavior, node log paths, RBAC, admission policy, endpoint certificates, workload identity, DNS/egress, storage capacity and retention. Deploy only through an authorized change with rollback and monitoring.
+
+## Validation status
+
+Local YAML lint, Ruff, Kustomize rendering and six static tests passed. The Fluent Bit runtime configuration and smoke checks were not run locally: Docker was unavailable and a downloaded Windows archive did not match its published checksum. The unverified archive was not executed. The configured GitHub Actions runtime checks have not yet been run.
