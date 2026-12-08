@@ -1,0 +1,122 @@
+{
+  "groups": [
+    {
+      "name": "business-slo-recording",
+      "interval": "15s",
+      "rules": [
+        {
+          "record": "slo:availability:success_ratio_rate5m",
+          "expr": "(sum(rate(orders_processed_total{status=\"success\"}[5m])) / sum(rate(orders_processed_total[5m]))) and (sum(rate(orders_processed_total[5m])) > 0)"
+        },
+        {
+          "record": "slo:availability:error_ratio_rate5m",
+          "expr": "1 - slo:availability:success_ratio_rate5m"
+        },
+        {
+          "record": "slo:availability:burn_rate5m",
+          "expr": "slo:availability:error_ratio_rate5m / 0.001"
+        },
+        {
+          "record": "slo:latency:success_ratio_rate5m",
+          "expr": "(sum(rate(order_processing_duration_seconds_bucket{status=\"success\",le=\"0.5\"}[5m])) / sum(rate(orders_processed_total[5m]))) and (sum(rate(orders_processed_total[5m])) > 0)"
+        },
+        {
+          "record": "slo:latency:error_ratio_rate5m",
+          "expr": "1 - slo:latency:success_ratio_rate5m"
+        },
+        {
+          "record": "slo:latency:burn_rate5m",
+          "expr": "slo:latency:error_ratio_rate5m / 0.01"
+        },
+        {
+          "record": "slo:availability:success_ratio_rate30m",
+          "expr": "(sum(rate(orders_processed_total{status=\"success\"}[30m])) / sum(rate(orders_processed_total[30m]))) and (sum(rate(orders_processed_total[30m])) > 0)"
+        },
+        {
+          "record": "slo:availability:error_ratio_rate30m",
+          "expr": "1 - slo:availability:success_ratio_rate30m"
+        },
+        {
+          "record": "slo:availability:burn_rate30m",
+          "expr": "slo:availability:error_ratio_rate30m / 0.001"
+        },
+        {
+          "record": "slo:latency:success_ratio_rate30m",
+          "expr": "(sum(rate(order_processing_duration_seconds_bucket{status=\"success\",le=\"0.5\"}[30m])) / sum(rate(orders_processed_total[30m]))) and (sum(rate(orders_processed_total[30m])) > 0)"
+        },
+        {
+          "record": "slo:latency:error_ratio_rate30m",
+          "expr": "1 - slo:latency:success_ratio_rate30m"
+        },
+        {
+          "record": "slo:latency:burn_rate30m",
+          "expr": "slo:latency:error_ratio_rate30m / 0.01"
+        },
+        {
+          "record": "slo:availability:success_ratio_rate1h",
+          "expr": "(sum(rate(orders_processed_total{status=\"success\"}[1h])) / sum(rate(orders_processed_total[1h]))) and (sum(rate(orders_processed_total[1h])) > 0)"
+        },
+        {
+          "record": "slo:availability:error_ratio_rate1h",
+          "expr": "1 - slo:availability:success_ratio_rate1h"
+        },
+        {
+          "record": "slo:availability:burn_rate1h",
+          "expr": "slo:availability:error_ratio_rate1h / 0.001"
+        },
+        {
+          "record": "slo:latency:success_ratio_rate1h",
+          "expr": "(sum(rate(order_processing_duration_seconds_bucket{status=\"success\",le=\"0.5\"}[1h])) / sum(rate(orders_processed_total[1h]))) and (sum(rate(orders_processed_total[1h])) > 0)"
+        },
+        {
+          "record": "slo:latency:error_ratio_rate1h",
+          "expr": "1 - slo:latency:success_ratio_rate1h"
+        },
+        {
+          "record": "slo:latency:burn_rate1h",
+          "expr": "slo:latency:error_ratio_rate1h / 0.01"
+        },
+        {
+          "record": "slo:availability:success_ratio_rate6h",
+          "expr": "(sum(rate(orders_processed_total{status=\"success\"}[6h])) / sum(rate(orders_processed_total[6h]))) and (sum(rate(orders_processed_total[6h])) > 0)"
+        },
+        {
+          "record": "slo:availability:error_ratio_rate6h",
+          "expr": "1 - slo:availability:success_ratio_rate6h"
+        },
+        {
+          "record": "slo:availability:burn_rate6h",
+          "expr": "slo:availability:error_ratio_rate6h / 0.001"
+        },
+        {
+          "record": "slo:latency:success_ratio_rate6h",
+          "expr": "(sum(rate(order_processing_duration_seconds_bucket{status=\"success\",le=\"0.5\"}[6h])) / sum(rate(orders_processed_total[6h]))) and (sum(rate(orders_processed_total[6h])) > 0)"
+        },
+        {
+          "record": "slo:latency:error_ratio_rate6h",
+          "expr": "1 - slo:latency:success_ratio_rate6h"
+        },
+        {
+          "record": "slo:latency:burn_rate6h",
+          "expr": "slo:latency:error_ratio_rate6h / 0.01"
+        },
+        {
+          "record": "slo:availability:success_ratio_30d",
+          "expr": "(sum(increase(orders_processed_total{status=\"success\"}[30d])) / sum(increase(orders_processed_total[30d]))) and (sum(increase(orders_processed_total[30d])) > 0)"
+        },
+        {
+          "record": "slo:availability:error_budget_remaining_30d",
+          "expr": "clamp_min(1 - ((1 - slo:availability:success_ratio_30d) / 0.001), 0)"
+        },
+        {
+          "record": "slo:latency:success_ratio_30d",
+          "expr": "(sum(increase(order_processing_duration_seconds_bucket{status=\"success\",le=\"0.5\"}[30d])) / sum(increase(orders_processed_total[30d]))) and (sum(increase(orders_processed_total[30d])) > 0)"
+        },
+        {
+          "record": "slo:latency:error_budget_remaining_30d",
+          "expr": "clamp_min(1 - ((1 - slo:latency:success_ratio_30d) / 0.01), 0)"
+        }
+      ]
+    }
+  ]
+}
